@@ -65,6 +65,21 @@ table.kv{width:100%;border-collapse:collapse;font-size:13px}table.kv th{text-ali
 @media print{.side,.top,nav,.no-print,.actions,footer{display:none!important}body{background:#fff}main{max-width:none;margin:0;padding:0}.panel{box-shadow:none;border:0;padding:8px}.modal{display:none!important}}
 .fc-t input{padding:7px 8px}details.fc>summary{cursor:pointer;font-weight:700}
 .fe-mode{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;background:#faf9fb;border:1px solid var(--line);border-left:4px solid var(--red);border-radius:12px;padding:14px 16px}.fe-mode b{display:block;font-size:18px;color:var(--red2);margin:2px 0 4px}.btn-link{display:inline-flex;align-items:center;border-radius:10px;padding:10px 14px;font-weight:600;text-decoration:none}.btn-link.primary{background:var(--red);color:#fff}.btn-link.secondary{background:#f1eff3;color:#2c2a31}.pill-info{background:#e8f0fb;color:#1d4f91}.pill-na{background:#efecf1;color:#5b5962}.fe-step{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px;font-weight:500;color:var(--ink)}.fe-step input{width:auto;margin-top:3px;flex:none}.fe-copy{display:inline-block;padding:5px 9px;font-size:11px;border-radius:8px;font-weight:600;cursor:pointer;margin:2px 4px 2px 0}.fe-acts{margin-top:6px}.fe-h{grid-column:1/-1;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--red2);margin-top:6px;padding-top:12px;border-top:1px solid var(--line)}code.cufe{word-break:break-all;font-size:11px}
+/* Servicios urbanos (trayectos adicionales y pasajeros por trayecto) */
+.urb-toggle{margin-top:12px;display:flex;gap:10px;align-items:flex-start;border:1px solid #d6d3da;background:#faf9fb;border-radius:10px;padding:12px 14px;font-size:14px;cursor:pointer}.urb-toggle input{width:auto;margin-top:3px;flex:none}.urb-toggle.on{background:#fdecef;border-color:var(--red)}
+.urb-h{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--red2);margin:18px 0 8px;display:flex;justify-content:space-between;gap:8px;align-items:center}.urb-h:first-of-type{margin-top:4px}
+.urb-pax{display:grid;grid-template-columns:28px minmax(0,1fr) auto auto;gap:8px;align-items:center;margin-bottom:8px}
+.urb-n{width:26px;height:26px;border-radius:50%;background:var(--ink);color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.urb-chk{display:flex;gap:6px;align-items:center;font-size:12.5px;white-space:nowrap;cursor:pointer}.urb-chk input{width:auto;margin:0}
+.urb-addrow{display:flex;gap:8px;margin-top:8px}.urb-addrow input{flex:1;min-width:0}.urb-addrow button{flex:none}
+.urb-card{border:1px solid var(--line);border-left:4px solid var(--red);border-radius:12px;padding:14px;margin-bottom:12px;background:#fff;display:flex;flex-direction:column;gap:12px}
+.urb-card-h{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.urb-card-h b{font-size:15px}
+.urb-acts{display:flex;gap:6px}.urb-acts button{padding:7px 11px}button:disabled{opacity:.45;cursor:default;filter:none}
+.urb-chips{display:flex;flex-wrap:wrap;gap:6px}
+.urb-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #d6d3da;border-radius:99px;padding:7px 12px;font-size:13px;font-weight:600;background:#faf9fb;cursor:pointer;user-select:none;color:#3a3940}.urb-chip input{width:auto;margin:0}.urb-chip{-webkit-tap-highlight-color:transparent}.urb-chip.on{background:#fdecef;border-color:var(--red);color:var(--red2)}
+.urb-mini{display:flex;gap:6px;margin-top:6px}.urb-mini button{padding:6px 10px;font-size:12px}
+.urb-card .route{padding:10px 8px}
+@media(max-width:650px){.urb-pax{grid-template-columns:28px minmax(0,1fr) auto;row-gap:6px}.urb-pax .urb-pname{grid-column:2/4}.urb-pax .urb-chk{grid-column:2}.urb-pax .urb-pdel{grid-column:3;padding:7px 11px;font-size:12.5px}.urb-addrow{flex-direction:column}.urb-acts{width:100%}.urb-acts button{flex:1}}
 /* PWA · áreas seguras (notch y barra de inicio). env() vale 0 en equipos sin notch, así que no cambia nada allí. */
 html{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
 @media(max-width:860px){.top{padding-top:calc(12px + env(safe-area-inset-top,0px))}.side{padding-bottom:calc(6px + env(safe-area-inset-bottom,0px));padding-left:calc(8px + env(safe-area-inset-left,0px));padding-right:calc(8px + env(safe-area-inset-right,0px))}main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}}
@@ -103,6 +118,19 @@ html{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inse
    <button type="button" class="route" data-kind="other" data-route="Otro / Turismo" aria-pressed="false">Otro / Turismo</button>
   </div>
   <div class="field" id="rutaOtroWrap" style="margin-top:12px;display:none"><label>Especificar ruta</label><input id="rutaOtro" placeholder="Origen → destino"></div>
+  <label class="urb-toggle" id="urbToggle"><input id="urbano" type="checkbox"> <span><b>Servicios urbanos</b><br><span class="hint">Activa esta modalidad si, después de este servicio principal, el vehículo hizo desplazamientos adicionales. Podrás registrar cada trayecto con sus pasajeros.</span></span></label>
+ </div>
+ <div class="panel hidden" id="urbPanel">
+  <div class="section-title">Servicios urbanos · pasajeros y trayectos</div>
+  <div class="hint">Registra los pasajeros una sola vez y luego marca, en cada trayecto, quiénes viajaron. No hay cantidades, rutas ni secuencias fijas.</div>
+  <div class="urb-h"><span>Pasajeros del servicio</span><span class="pill" id="urbPaxCount">0</span></div>
+  <div id="urbPax"></div>
+  <div class="urb-addrow"><input id="urbPaxNuevo" maxlength="120" placeholder="Nombre completo del pasajero" aria-label="Nombre del pasajero nuevo"><button type="button" class="secondary" id="urbPaxAdd">+ Agregar pasajero</button></div>
+  <div class="hint" style="margin-top:6px">«Servicio principal» indica que la persona viajó en el traslado inicial (Sección 2).</div>
+  <div class="urb-h"><span>Trayectos adicionales</span><span class="pill" id="urbTrayCount">0</span></div>
+  <div id="urbTray"></div>
+  <button type="button" class="primary" id="urbTrayAdd">+ Agregar trayecto</button>
+  <div class="hint" style="margin-top:8px">Las observaciones se muestran en todos los vouchers, incluido el del cliente: no escribas valores ni datos internos.</div>
  </div>
  <div class="panel">
   <div class="section-title">Sección 3 · Valor y recibo</div>
@@ -362,6 +390,12 @@ body{margin:0;padding:16px;font:12.5px/1.45 Inter,"Segoe UI",Arial,sans-serif;co
 .vch .wl-stack{display:flex;flex-direction:column;gap:12px;min-width:0}.vch .wl .lbl{margin-bottom:2px}
 .vch .wl-line{min-height:26px;border-bottom:1.5px solid #16151a;padding:3px 2px 2px;font-size:14px;font-weight:650;line-height:1.35;word-break:break-word}
 @media(max-width:620px){.vch .d-top{padding:18px 18px 14px;gap:14px}.vch .d-top img{max-width:70%;width:190px}.vch .d-body{padding:16px 18px 8px}.vch .d-sign{gap:24px}.vch .d-legal{padding:8px 18px 16px}.vch .d-foot{padding:12px 18px}.vch .d-id b.d-dv{font-size:16px}}
+.vch .u-paxs{display:flex;flex-wrap:wrap;gap:5px}.vch .u-pax{display:inline-block;padding:2px 9px;border-radius:99px;background:#f2eff2;border:1px solid #e3dee3;font-size:11.5px;font-weight:600;line-height:1.5}.vch .u-none{color:#7a7781}
+.vch .u-list{display:flex;flex-direction:column;gap:8px}.vch .u-item{display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px;border:1px solid #ece8ec;border-left:4px solid #c8203a;border-radius:10px;padding:11px 14px;break-inside:avoid;page-break-inside:avoid}
+.vch .u-no{width:28px;height:28px;border-radius:50%;background:#16151a;color:#fff;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center}
+.vch .u-od{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:start}.vch .u-od.one{grid-template-columns:1fr}.vch .u-od .val{font-size:13.5px}.vch .u-ar svg{width:26px;height:16px;stroke:#c8203a;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block;margin-top:16px}
+.vch .u-p,.vch .u-o{margin-top:9px}.vch .u-o .txt{font-size:12px;color:#3a3940;white-space:pre-wrap;word-break:break-word}
+@media(max-width:620px){.vch .u-od{grid-template-columns:1fr}.vch .u-ar{display:none}.vch .u-item{padding:10px 12px}}
 @media print{body{padding:0}.doc{border:0;border-radius:0;max-width:none}}`;
 const CLIENT_EXTRA=`body{background:#eceef2}.client-wrap{max-width:820px;margin:18px auto;padding:0 12px 30px}.client-bar{text-align:right;margin-bottom:12px}.client-bar button{border:0;border-radius:10px;padding:11px 16px;font:700 13px Inter,system-ui,sans-serif;cursor:pointer;background:#c8203a;color:#fff}.doc{box-shadow:0 10px 30px -12px #1c1a2240}.client-bad{background:#fff;border:1px solid #e5e2e6;border-radius:12px;padding:24px;text-align:center}@media print{body{background:#fff}.client-wrap{margin:0;padding:0;max-width:none}.doc{box-shadow:none}}.client-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.client-hint{font:12px/1.4 Inter,system-ui,sans-serif;color:#6b6972;text-align:left;flex:1 1 220px}.vch .wl-in{display:block;width:100%;border:0;border-bottom:1.5px solid #16151a;border-radius:0;background:transparent;box-shadow:none;padding:3px 2px 2px;font:inherit;font-size:14px;font-weight:650;color:#16151a;min-height:26px}.vch .wl-in:focus{outline:0;border-bottom-color:#c8203a;box-shadow:0 1.5px 0 0 #c8203a}.vch .wl-pr{display:none}@media(max-width:650px){.vch .wl-in{font-size:16px}}@media print{.vch .wl-in{display:none}.vch .wl-pr{display:block}}.sig-pad{height:120px;width:100%;border:1.5px dashed #b9b6bf;border-radius:8px;background:#fff;align-items:stretch}.sig-pad canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}.sig-tools{margin-top:6px}.sig-tools button{border:1px solid #d9d6dd;background:#fff;border-radius:8px;padding:6px 10px;font:600 12px Inter,system-ui,sans-serif;cursor:pointer;color:#16151a}.client-msg{font:600 13px/1.4 Inter,system-ui,sans-serif;margin:0 0 12px}.client-msg.err{color:#901028}.client-msg.ok{color:#1b6b3a}.client-ok{background:#effaf3;border:1px solid #9bd5b2;border-radius:10px;padding:10px 12px;font:600 13px/1.4 Inter,system-ui,sans-serif;color:#1b6b3a;margin-bottom:12px}.client-bar button:disabled{opacity:.6;cursor:default}@media print{.sig-pad{border:0}}`;
 const SIG_OK=s=>s&&/^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(s);
@@ -388,8 +422,13 @@ function docSheet(o){
  const title=o.kind==='order'?'Voucher / Orden de servicio':'Voucher de servicio';
  const legal='EN LO DISPUESTO EN EL ARTÍCULO 17 DE LA LEY 679 DE 2001, LOS PRESTADORES DE SERVICIOS TURÍSTICOS ADVIERTEN AL TURISTA QUE LA EXPLOTACIÓN Y EL ABUSO SEXUAL DE MENORES DE EDAD EN EL PAÍS SON SANCIONADOS PENAL Y ADMINISTRATIVAMENTE, CONFORME A LAS LEYES VIGENTES.';
  const fill=(ic,l)=>`<div class="d-c fill"><div class="lbl">${IC[ic]}${l}</div><div class="val">&nbsp;</div></div>`;
- return `<div class="doc vch"><div class="d-top"><img src="${LOGO}" alt="CARCOVE Operador Turístico"><div class="d-emp"><b>CARCOVE S.A.S.</b>R.N.T. 57814 / NIT: 901370095-4<br>Calle 57B No. 28-65<br>Cels. 310 517 9502 / 300 616 3659<br>carcove4@gmail.com</div><div class="d-id"><small>${title}</small><div class="d-dh"><div><div class="lbl">${IC.cal}Fecha</div><b class="d-dv">${esc(fecha)}</b></div><div><div class="lbl">${IC.clock}Hora</div><b class="d-dv">${esc(hora)}</b></div></div>${chip}</div></div><div class="d-bar"></div><div class="d-body">
-<div class="d-key"><div class="d-k d-num"><div class="lbl">${IC.tag}Número de voucher</div><div class="val">N.º ${esc(pad4(o.n))}</div></div></div>${route}
+ /* Servicios urbanos: solo si el voucher los tiene (los vouchers convencionales e históricos se ven igual que antes). */
+ const U=o.u&&Array.isArray(o.u.t)&&o.u.t.length?o.u:null;
+ const chips=a=>a&&a.length?`<div class="u-paxs">${a.map(x=>`<span class="u-pax">${esc(x)}</span>`).join('')}</div>`:'<span class="u-none">—</span>';
+ const urbHead=U?`<div class="d-sec">Servicio principal · Modalidad: Servicios urbanos</div>`:'';
+ const urbHtml=U?`<div class="d-sec">Pasajeros del servicio principal (${(U.pp||[]).length})</div>${chips(U.pp)}<div class="d-sec">Detalle de desplazamientos · ${U.t.length} trayecto${U.t.length===1?'':'s'}</div><div class="u-list">${U.t.map((t,i)=>`<div class="u-item"><div class="u-no">${i+1}</div><div>${t.otro?`<div class="u-od one"><div><div class="lbl">${IC.pin}Otro / Turismo</div><div class="val">${esc(rutaView(t.ruta)||'Otro / Turismo')}</div></div></div>`:`<div class="u-od"><div><div class="lbl">${IC.pin}Origen</div><div class="val">${esc(rutaView(t.o)||'—')}</div></div><div class="u-ar">${SV('<path d="M4 12h16M14 6l6 6-6 6"/>')}</div><div><div class="lbl">${IC.pin}Destino</div><div class="val">${esc(rutaView(t.de)||'—')}</div></div></div>`}<div class="u-p"><div class="lbl">${IC.user}Pasajeros (${(t.p||[]).length})</div>${chips(t.p)}</div>${t.obs?`<div class="u-o"><div class="lbl">Observaciones</div><div class="txt">${esc(t.obs)}</div></div>`:''}</div></div>`).join('')}</div>`:'';
+ return `<div class="doc vch"><div class="d-top"><img src="${LOGO}" alt="CARCOVE Operador Turístico"><div class="d-emp"><b>CARCOVE S.A.S.</b>R.N.T. 57814 / NIT: 901370095-4<br>Calle 57B No. 28-65<br>Cels. 310 517 9502 / 300 616 3659<br>carcove4@gmail.com</div><div class="d-id"><small>${title}</small><div class="d-dh"><div><div class="lbl">${IC.cal}Fecha</div><b class="d-dv">${esc(fecha)}</b></div><div><div class="lbl">${IC.clock}Hora</div><b class="d-dv">${esc(hora)}</b></div></div>${chip}${U?' <span class="chip">Servicios urbanos</span>':''}</div></div><div class="d-bar"></div><div class="d-body">
+<div class="d-key"><div class="d-k d-num"><div class="lbl">${IC.tag}Número de voucher</div><div class="val">N.º ${esc(pad4(o.n))}</div></div></div>${urbHead}${route}${urbHtml}
 <div class="d-sec">Vehículo y conductor</div><div class="d-grid">${c('user','Conductor',o.k)}${o.kd?c('id','Documento de identidad del conductor',o.kd):fill('id','Documento de identidad del conductor')}${c('car','Placa',o.pl)}</div>${money$}
 <div class="d-sec">Cliente y pasajero</div><div class="d-grid">${c('bld','Contratante',o.e)}${c('user','Pasajero / funcionario',o.p)}</div>${signs}</div><div class="d-legal">${legal}</div>${docFoot(o.gen,true)}</div>`;
 }
@@ -412,16 +451,31 @@ function fromB64Url(s){s=String(s).replace(/-/g,'+').replace(/_/g,'/');while(s.l
 function clientVoucher(d,withId){
  const cv={n:Number(d.numero),f:String(d.fechaServicio||d.fecha||''),e:String(d.empresa||''),p:String(d.pasajero||''),r:String(d.ruta||''),t:String(d.tipoServicio||''),k:String(d.conductor||''),kd:String(d.docConductor||''),pl:String(d.placa||'')};
  if(withId){cv.i=String(d.cedula||'');cv.c=String(d.centro||'');cv.fm=String(d.firma||'')}
+ const u=urbView(d);if(u)cv.u=u;
  return cv;
+}
+/* Servicios urbanos → forma de presentación: solo nombres, lugares y observaciones (nunca valores). Los trayectos guardan ids de pasajeros; aquí se resuelven a nombres. */
+function urbView(d){
+ if(!d||d.modalidad!=='urbano'||!Array.isArray(d.trayectos)||!d.trayectos.length)return null;
+ const pax=Array.isArray(d.pasajeros)?d.pasajeros.filter(p=>p&&typeof p==='object'):[];
+ return{pp:pax.filter(p=>p.principal).map(p=>String(p.nombre||'')).filter(Boolean),
+  t:d.trayectos.filter(t=>t&&typeof t==='object').map(t=>{const ids=Array.isArray(t.pasajeros)?t.pasajeros.map(String):[];return{o:String(t.origen||''),de:String(t.destino||''),otro:!!t.otro,ruta:String(t.ruta||''),p:pax.filter(p=>ids.includes(String(p.id))).map(p=>String(p.nombre||'')).filter(Boolean),obs:String(t.obs||'')}})};
+}
+function sanitizeUrb(u){
+ if(!u||typeof u!=='object'||!Array.isArray(u.t))return null;
+ const s=(v,n)=>typeof v==='string'?v.slice(0,n):'',arr=(a,n)=>Array.isArray(a)?a.slice(0,300).map(x=>s(x,n)).filter(Boolean):[];
+ const t=u.t.slice(0,200).filter(x=>x&&typeof x==='object').map(x=>({o:s(x.o,200),de:s(x.de,200),otro:x.otro===true,ruta:s(x.ruta,200),p:arr(x.p,120),obs:s(x.obs,500)}));
+ return t.length?{pp:arr(u.pp,120),t}:null;
 }
 function sanitizeClient(o){
  if(!o||typeof o!=='object')return null;
  const n=Number(o.n);if(!Number.isFinite(n)||n<0)return null;
  const out={n:Math.floor(n)};
  ['f','e','p','r','t','k','kd','pl'].forEach(k=>{out[k]=typeof o[k]==='string'?o[k].slice(0,200):''});
+ const u=sanitizeUrb(o.u);if(u)out.u=u;
  return out;
 }
-function clientSheetHtml(cv,edit,sigEdit){return docSheet({kind:'client',n:cv.n,f:cv.f,e:cv.e,c:cv.c||'',p:cv.p,i:cv.i||'',r:cv.r,t:cv.t,k:cv.k,kd:cv.kd||'',pl:cv.pl,fm:cv.fm||'',edit:!!edit,sigEdit:!!sigEdit})}
+function clientSheetHtml(cv,edit,sigEdit){return docSheet({kind:'client',n:cv.n,f:cv.f,e:cv.e,c:cv.c||'',p:cv.p,i:cv.i||'',r:cv.r,t:cv.t,k:cv.k,kd:cv.kd||'',pl:cv.pl,fm:cv.fm||'',u:cv.u||null,edit:!!edit,sigEdit:!!sigEdit})}
 /* Campos que diligencia el cliente. Se conservan solo en la sesión de este navegador (sessionStorage, por N.º de voucher); no se envían a ningún servidor. */
 function wireClientFields(n){
   const KEY='carcove_cliente_'+n,g=id=>document.getElementById(id);let saved={};
@@ -478,6 +532,7 @@ async function renderTokenPage(token){
  try{const x=await sb.rpc('carcove_voucher_publico',{p_token:token});if(x.error)throw x.error;r=x.data}catch(e){return bad('No se pudo cargar el voucher. Revisa tu conexión e inténtalo de nuevo.')}
  if(!r||!r.ok)return bad(PUB_ERR[r&&r.error]||PUB_ERR.no_disponible);
  const cv=sanitizeClient(r.datos);if(!cv)return bad(PUB_ERR.no_disponible);
+ try{const x=await sb.rpc('carcove_voucher_publico_trayectos',{p_token:token});if(!x.error&&x.data&&x.data.ok){const u=sanitizeUrb(x.data.urbano);if(u)cv.u=u}}catch(e){}
  const g=id=>document.getElementById(id);
  document.title='Voucher CARCOVE N.º '+pad4(cv.n);
  if(r.estado==='completado'){
@@ -563,6 +618,96 @@ function applyRouteString(raw){
  otroBtn.classList.toggle('selected',otro);
  syncRoute()}
 syncRoute();
+/* ===== Servicios urbanos: pasajeros dinámicos y trayectos adicionales =====
+   Se guardan en el MISMO registro del servicio (d.modalidad='urbano', d.pasajeros[], d.trayectos[]), que ya se sincroniza
+   completo con Supabase en carcove_servicios.datos. Cada trayecto referencia a los pasajeros por id: los nombres no se duplican.
+   Origen y Destino usan el mismo catálogo del formulario (UBICACIONES / ubicOpts) y el mismo botón «Otro / Turismo». */
+let URB={pax:[],tray:[]};
+const urbId=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const urbOn=()=>$('urbano').checked;
+function urbOpts(v){return ubicOpts+(v&&!UBICACIONES.includes(v)?`<option value="${esc(v)}">${esc(v)}</option>`:'')} /* conserva un valor guardado que ya no esté en el catálogo */
+function urbPaxValid(){return URB.pax.filter(p=>p.nombre.trim())}
+function urbRenderPax(){
+ $('urbPax').innerHTML=URB.pax.length?URB.pax.map((p,i)=>`<div class="urb-pax" data-pid="${esc(p.id)}"><span class="urb-n">${i+1}</span><input class="urb-pname" maxlength="120" value="${esc(p.nombre)}" placeholder="Nombre del pasajero" aria-label="Nombre del pasajero ${i+1}"><label class="urb-chk"><input type="checkbox" class="urb-pprin"${p.principal?' checked':''}> Servicio principal</label><button type="button" class="danger urb-pdel">Eliminar</button></div>`).join(''):'<div class="hint">Aún no hay pasajeros registrados.</div>';
+ $('urbPaxCount').textContent=urbPaxValid().length+' pasajero'+(urbPaxValid().length===1?'':'s');
+}
+function urbCardHtml(t,i,n){
+ const sel=new Set(t.pasajeros),list=urbPaxValid();
+ const chips=list.length?list.map(p=>`<label class="urb-chip${sel.has(p.id)?' on':''}"><input type="checkbox" class="urb-tp" value="${esc(p.id)}"${sel.has(p.id)?' checked':''}>${esc(p.nombre)}</label>`).join(''):'<span class="hint">Registra primero los pasajeros (arriba) o agrega uno nuevo aquí.</span>';
+ return `<div class="urb-card" data-tid="${esc(t.id)}"><div class="urb-card-h"><b>Trayecto ${i+1}</b><span class="urb-acts"><button type="button" class="secondary urb-up"${i===0?' disabled':''} aria-label="Mover trayecto ${i+1} hacia arriba">↑ Subir</button><button type="button" class="secondary urb-down"${i===n-1?' disabled':''} aria-label="Mover trayecto ${i+1} hacia abajo">↓ Bajar</button><button type="button" class="danger urb-tdel">Eliminar</button></span></div>
+<div class="grid urb-od"${t.otro?' style="display:none"':''}><div class="field"><label>Origen *</label><select class="urb-o" aria-label="Origen del trayecto ${i+1}">${urbOpts(t.origen)}</select></div><div class="field"><label>Destino *</label><select class="urb-d" aria-label="Destino del trayecto ${i+1}">${urbOpts(t.destino)}</select></div></div>
+<button type="button" class="route urb-otro${t.otro?' selected':''}" aria-pressed="${t.otro?'true':'false'}">Otro / Turismo</button>
+<div class="field urb-otro-w"${t.otro?'':' style="display:none"'}><label>Especificar ruta</label><input class="urb-ruta" maxlength="200" value="${esc(t.ruta)}" placeholder="Origen → destino"></div>
+<div class="field"><label>Pasajeros de este trayecto * <span class="hint urb-cnt">(${[...sel].filter(id=>list.some(p=>p.id===id)).length} de ${list.length})</span></label><div class="urb-chips">${chips}</div>${list.length?'<div class="urb-mini"><button type="button" class="secondary urb-all">Todos</button><button type="button" class="secondary urb-none">Ninguno</button></div>':''}<div class="urb-addrow"><input class="urb-newp" maxlength="120" placeholder="Pasajero nuevo (no estaba registrado)" aria-label="Pasajero nuevo para el trayecto ${i+1}"><button type="button" class="secondary urb-addp">+ Agregar a este trayecto</button></div></div>
+<div class="field"><label>Observaciones</label><textarea class="urb-obs" rows="2" maxlength="500" placeholder="Opcional">${esc(t.obs)}</textarea></div></div>`}
+function urbRenderTray(){
+ const box=$('urbTray'),n=URB.tray.length;
+ box.innerHTML=n?URB.tray.map((t,i)=>urbCardHtml(t,i,n)).join(''):'<div class="hint" style="margin-bottom:10px">Aún no hay trayectos. Usa «Agregar trayecto» por cada desplazamiento realizado.</div>';
+ box.querySelectorAll('.urb-card').forEach((c,i)=>{c.querySelector('.urb-o').value=URB.tray[i].origen||'';c.querySelector('.urb-d').value=URB.tray[i].destino||''});
+ $('urbTrayCount').textContent=n+' trayecto'+(n===1?'':'s');
+}
+function urbSync(){$('urbPanel').classList.toggle('hidden',!urbOn());$('urbToggle').classList.toggle('on',urbOn());urbRenderPax();urbRenderTray()}
+const urbTray=el=>{const c=el.closest('.urb-card');return c?URB.tray.find(t=>t.id===c.dataset.tid):null};
+function urbAddPax(nombre,principal){nombre=String(nombre||'').trim();if(!nombre)return null;
+ const ex=URB.pax.find(p=>norm(p.nombre)===norm(nombre));
+ if(ex&&!confirm('Ya hay un pasajero llamado «'+ex.nombre+'». ¿Agregar otro con el mismo nombre?'))return ex; /* evita duplicar sin querer: reutiliza el registrado */
+ const p={id:urbId('p'),nombre,principal:!!principal};URB.pax.push(p);return p}
+$('urbano').addEventListener('change',()=>{
+ if(!urbOn()&&(URB.tray.length||URB.pax.length)&&!confirm('¿Desactivar «Servicios urbanos»? Se descartarán '+URB.tray.length+' trayecto(s) y la lista de pasajeros de este formulario (lo ya guardado no cambia hasta que actualices el voucher).')){$('urbano').checked=true;return}
+ if(!urbOn())URB={pax:[],tray:[]};
+ else if(!URB.pax.length&&$('pasajero').value.trim())URB.pax.push({id:urbId('p'),nombre:$('pasajero').value.trim(),principal:true});
+ urbSync()});
+$('urbPaxAdd').addEventListener('click',()=>{const i=$('urbPaxNuevo');if(!i.value.trim()){alert('Escribe el nombre del pasajero.');i.focus();return}urbAddPax(i.value,true);i.value='';urbSync();i.focus()});
+$('urbPaxNuevo').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('urbPaxAdd').click()}});
+$('urbTrayAdd').addEventListener('click',()=>{URB.tray.push({id:urbId('t'),otro:false,origen:'',destino:'',ruta:'',pasajeros:[],obs:''});urbRenderTray();const cs=$('urbTray').querySelectorAll('.urb-card');const last=cs[cs.length-1];if(last){last.scrollIntoView({behavior:'smooth',block:'center'});last.querySelector('.urb-o').focus({preventScroll:true})}});
+$('urbPanel').addEventListener('input',e=>{const el=e.target;
+ if(el.classList.contains('urb-pname')){const p=URB.pax.find(x=>x.id===el.closest('.urb-pax').dataset.pid);if(p)p.nombre=el.value;return}
+ const t=urbTray(el);if(!t)return;
+ if(el.classList.contains('urb-ruta'))t.ruta=el.value;else if(el.classList.contains('urb-obs'))t.obs=el.value});
+$('urbPanel').addEventListener('change',e=>{const el=e.target;
+ if(el.classList.contains('urb-pname')){if(!el.value.trim()&&!confirm('El nombre quedó vacío. Escríbelo o pulsa «Eliminar». ¿Dejarlo vacío por ahora?')){el.focus();return}urbRenderPax();urbRenderTray();return}
+ if(el.classList.contains('urb-pprin')){const p=URB.pax.find(x=>x.id===el.closest('.urb-pax').dataset.pid);if(p)p.principal=el.checked;return}
+ const t=urbTray(el);if(!t)return;
+ if(el.classList.contains('urb-o'))t.origen=el.value;
+ else if(el.classList.contains('urb-d'))t.destino=el.value;
+ else if(el.classList.contains('urb-tp')){const id=el.value;t.pasajeros=t.pasajeros.filter(x=>x!==id);if(el.checked)t.pasajeros.push(id);el.closest('.urb-chip').classList.toggle('on',el.checked);const c=el.closest('.urb-card'),l=urbPaxValid();c.querySelector('.urb-cnt').textContent='('+t.pasajeros.filter(x=>l.some(p=>p.id===x)).length+' de '+l.length+')'}});
+$('urbPanel').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('urb-newp')){e.preventDefault();e.target.closest('.urb-addrow').querySelector('.urb-addp').click()}});
+$('urbPanel').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.classList.contains('urb-pdel')){const id=b.closest('.urb-pax').dataset.pid,p=URB.pax.find(x=>x.id===id);if(!p)return;const usos=URB.tray.filter(t=>t.pasajeros.includes(id)).length;
+  if(!confirm('¿Eliminar a «'+(p.nombre||'pasajero sin nombre')+'»?'+(usos?'\nSe quitará de '+usos+' trayecto(s).':'')))return;
+  URB.pax=URB.pax.filter(x=>x.id!==id);URB.tray.forEach(t=>{t.pasajeros=t.pasajeros.filter(x=>x!==id)});urbSync();return}
+ const t=urbTray(b);if(!t)return;const i=URB.tray.indexOf(t);
+ if(b.classList.contains('urb-tdel')){if(!confirm('¿Eliminar el trayecto '+(i+1)+'?'))return;URB.tray.splice(i,1);urbRenderTray()}
+ else if(b.classList.contains('urb-up')&&i>0){URB.tray.splice(i-1,0,URB.tray.splice(i,1)[0]);urbRenderTray()}
+ else if(b.classList.contains('urb-down')&&i<URB.tray.length-1){URB.tray.splice(i+1,0,URB.tray.splice(i,1)[0]);urbRenderTray()}
+ else if(b.classList.contains('urb-otro')){t.otro=!t.otro;urbRenderTray()}
+ else if(b.classList.contains('urb-all')){t.pasajeros=urbPaxValid().map(p=>p.id);urbRenderTray()}
+ else if(b.classList.contains('urb-none')){t.pasajeros=[];urbRenderTray()}
+ else if(b.classList.contains('urb-addp')){const inp=b.closest('.urb-addrow').querySelector('.urb-newp');if(!inp.value.trim()){alert('Escribe el nombre del pasajero nuevo.');inp.focus();return}const p=urbAddPax(inp.value,false);if(p&&!t.pasajeros.includes(p.id))t.pasajeros.push(p.id);urbSync()}});
+/* Copia limpia para guardar: solo pasajeros con nombre; cada trayecto conserva únicamente ids de pasajeros existentes. */
+function urbApply(d){
+ if(!urbOn())return d;
+ const pax=URB.pax.map(p=>({id:String(p.id),nombre:p.nombre.trim(),principal:!!p.principal})).filter(p=>p.nombre),ids=new Set(pax.map(p=>p.id));
+ d.modalidad='urbano';d.pasajeros=pax;
+ d.trayectos=URB.tray.map(t=>({id:String(t.id),otro:!!t.otro,origen:t.otro?'':String(t.origen||''),destino:t.otro?'':String(t.destino||''),ruta:t.otro?String(t.ruta||'').trim():'',pasajeros:[...new Set(t.pasajeros)].filter(id=>ids.has(id)),obs:String(t.obs||'').trim()}));
+ return d}
+function urbValidate(d){
+ if(d.modalidad!=='urbano')return true;
+ if(URB.pax.some(p=>!p.nombre.trim())){alert('Servicios urbanos: hay un pasajero sin nombre. Escríbelo o elimínalo.');return false}
+ if(!d.pasajeros.length){alert('Servicios urbanos: registra al menos un pasajero.');$('urbPaxNuevo').focus();return false}
+ if(!d.trayectos.length){alert('Servicios urbanos: agrega al menos un trayecto o desactiva la modalidad.');return false}
+ for(let i=0;i<d.trayectos.length;i++){const t=d.trayectos[i],n='Trayecto '+(i+1)+': ';
+  if(t.otro){if(!t.ruta){alert(n+'especifica la ruta de «Otro / Turismo».');return false}}
+  else{if(!t.origen){alert(n+'selecciona el origen.');return false}if(!t.destino){alert(n+'selecciona el destino.');return false}
+   if(t.origen===t.destino&&!confirm(n+'el origen y el destino son el mismo lugar ('+t.origen+'). ¿Continuar de todos modos?'))return false}
+  if(!t.pasajeros.length){alert(n+'selecciona al menos un pasajero.');return false}}
+ return true}
+function urbLoad(d){
+ const on=d&&d.modalidad==='urbano';$('urbano').checked=on;
+ URB=on?{pax:(Array.isArray(d.pasajeros)?d.pasajeros:[]).filter(p=>p&&typeof p==='object').map(p=>({id:String(p.id||urbId('p')),nombre:String(p.nombre||''),principal:!!p.principal})),
+  tray:(Array.isArray(d.trayectos)?d.trayectos:[]).filter(t=>t&&typeof t==='object').map(t=>({id:String(t.id||urbId('t')),otro:!!t.otro,origen:String(t.origen||''),destino:String(t.destino||''),ruta:String(t.ruta||''),pasajeros:(Array.isArray(t.pasajeros)?t.pasajeros:[]).map(String),obs:String(t.obs||'')}))}:{pax:[],tray:[]};
+ urbSync()}
+function urbReset(){$('urbano').checked=false;URB={pax:[],tray:[]};urbSync()}
 function showView(id){document.querySelectorAll('.view').forEach(x=>x.classList.toggle('hidden',x.id!==id))}
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));showView(b.dataset.tab);if(b.dataset.tab==='registros')renderTable();if(b.dataset.tab==='oficina')renderStats();if(b.dataset.tab==='egresos')renderEgresos()}));
 const pad2=n=>String(n).padStart(2,'0');
@@ -585,6 +730,7 @@ function getForm(){
  const d={numero:editing||nextVoucher(),fecha:o.fecha||new Date().toISOString(),empresa:$('empresa').value.trim(),centro:$('centro').value.trim(),pasajero:$('pasajero').value.trim(),cedula:$('cedula').value.trim(),ruta:rutaFinal,valor,valorLetras:numberWords(valor),recibo:$('recibo').checked,cuenta:$('cuenta').checked,conductor:$('conductor').value.trim(),docConductor:$('docConductor').value.trim(),placa:$('placa').value.trim().toUpperCase(),rnt:o.rnt||'',nit:o.nit||'',firma:hasSig?canvas.toDataURL('image/png'):(o.firma||''),
   fechaServicio:$('fechaServicio').value||nowLocalInput(),tipoServicio:$('tipoServicio').value.trim()||autoTipo(rutaFinal),estadoServicio:$('estadoServicio').value||'realizado',valorRecibido:rec,delegado:del,recibidoPor:del?($('recibidoPor').value.trim()||ownerName()):'',pagoColaborador:del?Number($('pagoColab').value||0):0,estadoPagoColab:del?$('estadoPagoColab').value:''};
  d.estadoCobro=rec<=0?'pendiente':(rec>=valor?'recibido':'parcial');
+ urbApply(d);
  return d;
 }
 /* opts.vista=true: solo para imprimir/ver el PDF de un servicio ANTIGUO que se cargó sin documento del conductor (no se le exige). En servicios nuevos y al guardar/actualizar siempre es obligatorio. */
@@ -598,6 +744,7 @@ function validate(d,opts){opts=opts||{};
  if(!(d.valorRecibido>=0)||d.valorRecibido>d.valor){alert('El dinero recibido debe estar entre $0 y el valor cobrado al cliente.');return false}
  if(d.delegado&&(!(d.pagoColaborador>=0)||d.pagoColaborador>d.valor)){alert('El valor a pagar al colaborador debe estar entre $0 y el valor cobrado al cliente.');return false}
  if(isNaN(new Date(d.fechaServicio))){alert('La fecha y hora del servicio no es válida.');return false}
+ if(!urbValidate(d))return false;
  return true}
 function dupKey(d){return [norm(d.empresa),norm(d.pasajero),norm(d.ruta),Number(d.valor),norm(d.conductor),norm(d.placa),d.fechaServicio||''].join('|')}
 function egNum(id){return Number(String(id||'').replace(/\D/g,''))||0}
@@ -631,24 +778,25 @@ $('actualizar').addEventListener('click',()=>{
  const a=stored(),i=a.findIndex(x=>Number(x.numero)===Number(editing));
  if(i<0){alert('No se encontró el voucher que se está editando. Puede que se haya borrado.');return}
  const old=a[i];a[i]={...old,...d,numero:old.numero,fecha:old.fecha};
+ if(d.modalidad!=='urbano'){delete a[i].modalidad;delete a[i].pasajeros;delete a[i].trayectos}
  if(!saveAll(a))return;
  const extra=$('crearEgreso').checked?autoEgreso(a[i]):'';
  const n=old.numero;syncPagos();exitEdit();renderAll();
  alert('Voucher '+pad4(n)+' actualizado.'+(extra?'\n'+extra:''));
 });
 function currentOrLatest(){let d=getForm();return d}
-$('pdf').addEventListener('click',()=>{let d=getForm();if(!validate(d,{vista:true}))return;printableWindow('Voucher CARCOVE',docSheet({kind:'internal',n:d.numero,f:d.fechaServicio,e:d.empresa,c:d.centro,p:d.pasajero,i:d.cedula,r:d.ruta,t:d.tipoServicio,k:d.conductor,kd:d.docConductor,pl:d.placa,fm:d.firma,valor:d.valor,letras:d.valorLetras,recibo:d.recibo,cuenta:d.cuenta,estado:estadoServ(d),gen:new Date().toLocaleString('es-CO')}))});
+$('pdf').addEventListener('click',()=>{let d=getForm();if(!validate(d,{vista:true}))return;printableWindow('Voucher CARCOVE',docSheet({kind:'internal',n:d.numero,f:d.fechaServicio,e:d.empresa,c:d.centro,p:d.pasajero,i:d.cedula,r:d.ruta,t:d.tipoServicio,k:d.conductor,kd:d.docConductor,pl:d.placa,fm:d.firma,valor:d.valor,letras:d.valorLetras,recibo:d.recibo,cuenta:d.cuenta,estado:estadoServ(d),u:urbView(d),gen:new Date().toLocaleString('es-CO')}))});
 function initFormDefaults(){$('fechaServicio').value=nowLocalInput();$('tipoServicio').value='';$('estadoServicio').value='realizado';$('estadoCobro').value='pendiente';$('valorRecibido').value='';$('delegado').checked=false;$('delegadoBox').classList.add('hidden');$('recibidoPor').value='';$('pagoColab').value='';$('estadoPagoColab').value='pendiente';$('crearEgreso').checked=true}
-$('limpiar').addEventListener('click',()=>{if(!confirm('¿Limpiar los campos del formulario?'))return;['empresa','centro','pasajero','cedula','valor','conductor','docConductor','placa','rutaOtro'].forEach(id=>$(id).value='');$('recibo').checked=true;$('cuenta').checked=false;$('rutaOrigen').value='Medellín';$('rutaDestino').value=AIRPORT;otroBtn.classList.remove('selected');syncRoute();clearSignature();initFormDefaults();exitEdit();updateValue();updateShare()});
+$('limpiar').addEventListener('click',()=>{if(!confirm('¿Limpiar los campos del formulario?'))return;['empresa','centro','pasajero','cedula','valor','conductor','docConductor','placa','rutaOtro'].forEach(id=>$(id).value='');$('recibo').checked=true;$('cuenta').checked=false;$('rutaOrigen').value='Medellín';$('rutaDestino').value=AIRPORT;otroBtn.classList.remove('selected');syncRoute();urbReset();clearSignature();initFormDefaults();exitEdit();updateValue();updateShare()});
 function row(a,b,c=''){return `<tr><td class="label">${a}</td><td class="value ${c}">${String(b??'').replace(/[&<>"]/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[s]))}</td></tr>`}
-function tagsFor(d){const e=estadoServ(d);let t=' <span class="pill '+({realizado:'pill-ok',cancelado:'pill-bad',pendiente:'pill-warn',asignado:'pill-warn'}[e])+'">'+ESTADO_SERV[e]+'</span>';if(d.delegado)t+=' <span class="pill">Delegado</span>';return '<br>'+t}
+function tagsFor(d){const e=estadoServ(d);let t=' <span class="pill '+({realizado:'pill-ok',cancelado:'pill-bad',pendiente:'pill-warn',asignado:'pill-warn'}[e])+'">'+ESTADO_SERV[e]+'</span>';if(d.delegado)t+=' <span class="pill">Delegado</span>';const u=urbView(d);if(u)t+=' <span class="pill pill-info">Servicios urbanos · '+u.t.length+' trayecto'+(u.t.length===1?'':'s')+'</span>';return '<br>'+t}
 function renderTable(){let a=stored();$('tablaRegistros').innerHTML=a.length?`<table class="service-list"><thead><tr><th>Voucher</th><th>Fecha</th><th>Empresa / pasajero</th><th>Ruta</th><th>Valor</th><th>Acción</th></tr></thead><tbody>${a.slice().reverse().map(d=>`<tr><td>${pad4(d.numero)}</td><td>${fmtDate(svcDate(d))}</td><td>${esc(d.empresa)}<br><span class="hint">${esc(d.pasajero)}</span>${tagsFor(d)}</td><td>${esc(rutaView(d.ruta))}</td><td>${money(d.valor)}</td><td><button class="secondary" onclick="loadRecord(${Number(d.numero)})">Ver</button> <button class="secondary" onclick="openDetail(${Number(d.numero)})">Detalle</button> <button class="danger" onclick="deleteRecord(${Number(d.numero)})">Borrar</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Aún no hay servicios guardados en este navegador.</div>'}
 function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 window.loadRecord=n=>{let d=stored().find(x=>Number(x.numero)===Number(n));if(!d)return;closeModal();['empresa','centro','pasajero','cedula','valor','conductor','docConductor','placa'].forEach(k=>$(k).value=d[k]??'');applyRouteString(d.ruta);$('recibo').checked=!!d.recibo;$('cuenta').checked=!!d.cuenta;
  clearSignature();
  $('fechaServicio').value=d.fechaServicio||toLocalInput(d.fecha);$('tipoServicio').value=d.tipoServicio||'';$('estadoServicio').value=estadoServ(d);$('valorRecibido').value=d.valorRecibido?String(d.valorRecibido):'';
  $('delegado').checked=!!d.delegado;$('delegadoBox').classList.toggle('hidden',!d.delegado);$('recibidoPor').value=d.recibidoPor||'';$('pagoColab').value=d.pagoColaborador?String(d.pagoColaborador):'';$('estadoPagoColab').value=d.estadoPagoColab==='pagado'?'pagado':'pendiente';$('crearEgreso').checked=false;
- editing=Number(d.numero);editingRec=d;refreshBadge();syncCobroSelect();updateValue();updateShare();document.querySelector('[data-tab="nuevo"]').click();alert('Registro cargado para consulta/edición. Usa «Actualizar voucher» para modificar este mismo voucher, o «Guardar servicio» para crear una copia con un nuevo consecutivo.')};
+ urbLoad(d);editing=Number(d.numero);editingRec=d;refreshBadge();syncCobroSelect();updateValue();updateShare();document.querySelector('[data-tab="nuevo"]').click();alert('Registro cargado para consulta/edición. Usa «Actualizar voucher» para modificar este mismo voucher, o «Guardar servicio» para crear una copia con un nuevo consecutivo.')};
 window.deleteRecord=n=>{const ne=egList().filter(e=>Number(e.voucher)===Number(n)&&e.estado!=='anulado').length;if(confirm('¿Borrar el registro '+n+' de este dispositivo?'+(ne?'\n\nTiene '+ne+' egreso(s) asociado(s): se conservarán en el historial de egresos.':''))){saveAll(stored().filter(x=>Number(x.numero)!==Number(n)));if(editing===Number(n))exitEdit();syncPagos();renderAll()}};
 function renderStats(){let a=stored();$('totalServicios').textContent=a.length;$('totalValor').textContent=money(a.filter(d=>estadoServ(d)!=='cancelado').reduce((s,d)=>s+Number(d.valor||0),0));$('totalEmpresas').textContent=new Set(a.map(d=>norm(d.empresa)).filter(Boolean)).size;refreshLists();renderFin()}
 function csvEscape(x){let s=String(x??'');if(/^[=+@\t\r]/.test(s)||/^-[^0-9]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
@@ -695,7 +843,7 @@ $('reciboPdf').addEventListener('click',()=>{
 });
 $('ordenPdf').addEventListener('click',()=>{
  const d=getForm(); if(!validate(d,{vista:true}))return;
- printableWindow('Orden de transporte CARCOVE',docSheet({kind:'order',n:d.numero,f:d.fechaServicio,e:d.empresa,c:d.centro,p:d.pasajero,i:d.cedula,r:d.ruta,t:d.tipoServicio,k:d.conductor,kd:d.docConductor,pl:d.placa,fm:d.firma}));
+ printableWindow('Orden de transporte CARCOVE',docSheet({kind:'order',n:d.numero,f:d.fechaServicio,e:d.empresa,c:d.centro,p:d.pasajero,i:d.cedula,r:d.ruta,t:d.tipoServicio,k:d.conductor,kd:d.docConductor,pl:d.placa,fm:d.firma,u:urbView(d)}));
 });
 
 
@@ -741,7 +889,7 @@ function openDetail(n){
  const dist=d.delegado?kv([['Cobrado al cliente',money(val)],['Pago acordado al colaborador ('+esc(d.conductor)+')',money(p.owed)],['Corresponde a la empresa (antes de otros gastos e impuestos)','<b>'+money(val-p.owed)+'</b>'],['Pagado al colaborador (egresos pagados)',money(p.paid)],['Egresos pendientes de pago',money(p.pend)],['Pago acordado aún sin egreso registrado',money(p.unreg)],['Estado del pago al colaborador',esc(PAGO_LBL[p.status])]]):kv([['Cobrado al cliente',money(val)],['Modalidad','Ejecutado directamente (sin reparto a colaborador)']]);
   const canEg=d.delegado&&p.unreg>0;
  openModal('Voucher N.º '+pad4(d.numero),`
-  <div class="modal-sec"><div class="section-title">Datos del servicio</div>${kv([['Fecha y hora',esc(svcDate(d)?svcDate(d).toLocaleString('es-CO',{dateStyle:'medium',timeStyle:'short'}):'—')],['Cliente que solicita',esc(d.empresa)],['Centro de costo',esc(d.centro)],['Pasajero / identificación',esc(d.pasajero)+' · '+esc(d.cedula)],['Ruta / tipo',esc(rutaView(d.ruta))+(d.tipoServicio?' · '+esc(d.tipoServicio):'')],['Ejecutó el servicio',esc(d.conductor)+(d.docConductor?' · doc. '+esc(d.docConductor):'')+' · placa '+esc(d.placa)],['Quién recibió el servicio',d.delegado?esc(d.recibidoPor||ownerName()):'—'],['Modalidad',d.delegado?badge('Delegado'):badge('Directo')],['Estado del servicio',badge(ESTADO_SERV[estadoServ(d)],estadoServ(d)==='cancelado'?'pill-bad':'')]])}</div>
+  <div class="modal-sec"><div class="section-title">Datos del servicio</div>${kv([['Fecha y hora',esc(svcDate(d)?svcDate(d).toLocaleString('es-CO',{dateStyle:'medium',timeStyle:'short'}):'—')],['Cliente que solicita',esc(d.empresa)],['Centro de costo',esc(d.centro)],['Pasajero / identificación',esc(d.pasajero)+' · '+esc(d.cedula)],['Ruta / tipo',esc(rutaView(d.ruta))+(d.tipoServicio?' · '+esc(d.tipoServicio):'')],['Ejecutó el servicio',esc(d.conductor)+(d.docConductor?' · doc. '+esc(d.docConductor):'')+' · placa '+esc(d.placa)],['Quién recibió el servicio',d.delegado?esc(d.recibidoPor||ownerName()):'—'],['Modalidad',d.delegado?badge('Delegado'):badge('Directo')],...(urbView(d)?[['Servicios urbanos',(u=>esc(u.pp.length+' pasajero(s) en el servicio principal · '+u.t.length+' trayecto(s)')+'<br>'+u.t.map((t,i)=>'<span class="hint">'+(i+1)+'. '+esc(t.otro?rutaView(t.ruta):rutaView(t.o)+' → '+rutaView(t.de))+' · '+esc(t.p.join(', '))+'</span>').join('<br>'))(urbView(d))]]:[]),['Estado del servicio',badge(ESTADO_SERV[estadoServ(d)],estadoServ(d)==='cancelado'?'pill-bad':'')]])}</div>
   <div class="modal-sec"><div class="section-title">Dinero (vista interna)</div>${kv([['Dinero recibido del cliente',money(rec)+' · '+esc(COBRO_LBL[cs])],['Pendiente de recibir',money(estadoServ(d)==='cancelado'?0:Math.max(0,val-rec))]])}${dist}</div>
   <div class="modal-sec"><div class="section-title">Egresos asociados</div>${egHtml}</div>
   <div class="modal-sec"><div class="section-title">Actualizar</div><div class="grid">
@@ -1531,7 +1679,7 @@ $('modalBody').addEventListener('click',e=>{const cpy=e.target.closest('[data-co
 document.querySelector('[data-tab="facturacion"]').addEventListener('click',()=>{if(feOn()&&!FE.loaded)feReload()});
 
 fcLoadCfg();fcRenderLines();fcInitCloud();
-window.addEventListener('resize',resizeCanvas);resizeCanvas();loadConfigFields();initFormDefaults();updateValue();updateShare();syncPagos();refreshBadge();renderStats();
+window.addEventListener('resize',resizeCanvas);resizeCanvas();loadConfigFields();urbSync();initFormDefaults();updateValue();updateShare();syncPagos();refreshBadge();renderStats();
 })();
 </script>
 </body></html>
