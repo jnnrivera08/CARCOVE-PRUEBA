@@ -1,0 +1,609 @@
+From cd7dbde76efa77a1e4e35e365bd390c4ea8dcf46 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 10:13:35 -0500
+Subject: [PATCH] =?UTF-8?q?Registro=20p=C3=BAblico=20de=20servicios=20para?=
+ =?UTF-8?q?=20conductores=20y=20valor=20administrativo=20privado?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- Formulario público sin inicio de sesión: sin Sección 3 (Valor y recibo) ni datos de cobro.
+- Registro vía RPC segura (carcove_registrar_servicio_publico) con lista blanca de campos.
+- Panel administrativo solo con sesión; los servicios de conductores llegan a Registros como «Pendiente de valor».
+- «Editar» en Registros permite ingresar el valor y actualiza el mismo voucher.
+- Migración 05 aditiva (RLS activo, sin service_role), pruebas y reversión.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_013VjxaHJ9qAKp5ygrf88pi7
+---
+ 05_pruebas_registro_publico.sql   |  37 ++++++
+ 05_registro_publico_servicios.sql | 202 ++++++++++++++++++++++++++++++
+ 05_revertir_registro_publico.sql  |   8 ++
+ index.html                        | 194 +++++++++++++++++++++++-----
+ 4 files changed, 410 insertions(+), 31 deletions(-)
+ create mode 100644 05_pruebas_registro_publico.sql
+ create mode 100644 05_registro_publico_servicios.sql
+ create mode 100644 05_revertir_registro_publico.sql
+
+diff --git a/05_pruebas_registro_publico.sql b/05_pruebas_registro_publico.sql
+new file mode 100644
+index 0000000..b14b7dd
+--- /dev/null
++++ b/05_pruebas_registro_publico.sql
+@@ -0,0 +1,37 @@
++-- CARCOVE · 05 · Pruebas del registro público. Ejecutar DESPUÉS de 05 en Supabase → SQL Editor.
++-- Cada bloque indica el resultado esperado. Todo se revierte (no deja datos).
++
++begin;
++set local role anon;
++
++-- A) anon puede registrar un servicio válido                → esperado: {"ok": true, "referencia": "XXXXXXXX"}
++select public.carcove_registrar_servicio_publico(jsonb_build_object(
++  'empresa','EMPRESA PRUEBA','pasajero','Pasajero Prueba','ruta','Medellín → Rionegro',
++  'conductor','Conductor Prueba','docConductor','123456','placa','abc123','fechaServicio','2026-12-05T10:00',
++  -- Campos que el cliente NO debe poder fijar: deben ignorarse.
++  'valor', 999999, 'valorRecibido', 999999, 'creado_por', '00000000-0000-0000-0000-000000000000', 'rol', 'administrador'));
++
++-- B) Faltan datos obligatorios                               → esperado: {"ok": false, "error": "datos_invalidos", "campo": "empresa"}
++select public.carcove_registrar_servicio_publico('{"pasajero":"x"}'::jsonb);
++
++-- C) anon NO puede leer la bandeja                           → esperado: ERROR "permission denied for table carcove_servicios_publicos"
++-- select * from public.carcove_servicios_publicos;
++
++-- D) anon NO puede marcar/importar                           → esperado: ERROR "permission denied for function carcove_servicio_publico_marcar"
++-- select public.carcove_servicio_publico_marcar(gen_random_uuid(), 1);
++
++-- E) anon NO puede escribir directamente                     → esperado: ERROR "permission denied"
++-- insert into public.carcove_servicios_publicos(datos) values ('{}');
++rollback;
++
++-- F) Verificar (como propietario, en el SQL Editor) que lo guardado no trae valores económicos:
++--    select id, estado, datos, creado_en from public.carcove_servicios_publicos order by creado_en desc limit 5;
++--    → «datos» solo debe tener empresa, pasajero, ruta, conductor, docConductor, placa, fechaServicio, tipoServicio, firma
++--      (y modalidad/pasajeros/trayectos si es servicio urbano). Nunca valor ni campos de cobro.
++
++-- G) Prueba de extremo a extremo (desde la app publicada):
++--    1. Abrir CARCOVE en una ventana privada (sin sesión) → registrar un servicio → ver la confirmación.
++--    2. Ingresar como administrador → «Registros»: aparece con la etiqueta «Pendiente de valor».
++--    3. «Editar» → escribir el valor en «Sección 3 · Valor y recibo» → «Actualizar voucher».
++--    4. Aquí: select estado, servicio_numero, importado_en from public.carcove_servicios_publicos order by creado_en desc limit 5;
++--       → estado = 'importado' con el número de voucher asignado.
+diff --git a/05_registro_publico_servicios.sql b/05_registro_publico_servicios.sql
+new file mode 100644
+index 0000000..06329b2
+--- /dev/null
++++ b/05_registro_publico_servicios.sql
+@@ -0,0 +1,202 @@
++-- =====================================================================
++-- CARCOVE · 05 · Registro público de servicios (conductores sin iniciar sesión)
++-- Migración ADITIVA. No modifica ni borra tablas, columnas, políticas,
++-- funciones ni datos existentes. RLS se mantiene activo. No usa service_role.
++--
++-- Cómo funciona:
++--   1. El conductor abre CARCOVE sin sesión y registra el servicio. El navegador
++--      llama a public.carcove_registrar_servicio_publico(p_datos). Esa función
++--      (SECURITY DEFINER) toma SOLO una lista blanca de campos operativos,
++--      los limpia y valida, y los guarda en public.carcove_servicios_publicos
++--      con estado 'pendiente'. Cualquier valor económico que envíe el cliente
++--      (valor, recibido, pagos, egresos, rol, creado_por…) se ignora.
++--   2. anon NO tiene ningún permiso sobre la tabla: no puede leer, editar ni
++--      borrar registros (ni siquiera los que él mismo creó).
++--   3. El administrador inicia sesión. La app lee los pendientes (política RLS
++--      solo para rol 'administrador'), les asigna el siguiente N.º de voucher,
++--      los agrega a sus registros (se sincronizan a carcove_servicios como
++--      cualquier voucher) y los marca como 'importado' con
++--      public.carcove_servicio_publico_marcar(id, numero).
++--   4. El valor queda vacío (null) y el voucher marcado «pendiente de valor»
++--      hasta que el administrador lo edita desde «Registros → Editar».
++--
++-- Requiere: 01_enlaces_publicos_vouchers.sql (carcove_rol_activo, carcove_huella,
++--           carcove_agente y la tabla carcove_enlace_intentos para limitar abusos).
++-- Ejecutar en Supabase → SQL Editor (una sola vez; se puede volver a ejecutar).
++-- Revertir: 05_revertir_registro_publico.sql
++-- =====================================================================
++
++do $$
++begin
++  if to_regprocedure('public.carcove_rol_activo()') is null
++     or to_regprocedure('public.carcove_huella()') is null
++     or to_regclass('public.carcove_enlace_intentos') is null then
++    raise exception 'Falta la migración 01_enlaces_publicos_vouchers.sql: ejecútala primero.';
++  end if;
++end $$;
++
++-- ---------- 1. Bandeja de servicios registrados por conductores ----------
++create table if not exists public.carcove_servicios_publicos (
++  id               uuid primary key default gen_random_uuid(),
++  datos            jsonb not null check (jsonb_typeof(datos) = 'object'),
++  estado           text not null default 'pendiente'
++                   check (estado in ('pendiente','importado','descartado')),
++  servicio_numero  integer check (servicio_numero is null or servicio_numero > 0),
++  importado_por    uuid references auth.users(id),
++  importado_en     timestamptz,
++  registrado_huella text,   -- md5 de la IP (no se guarda la IP en claro)
++  registrado_agente text,   -- user-agent truncado
++  creado_en        timestamptz not null default now(),
++  constraint carcove_svc_pub_importado_ck check (
++    estado <> 'importado' or (servicio_numero is not null and importado_por is not null and importado_en is not null))
++);
++create index if not exists carcove_svc_pub_estado_idx
++  on public.carcove_servicios_publicos (estado, creado_en);
++
++alter table public.carcove_servicios_publicos enable row level security;
++revoke all on table public.carcove_servicios_publicos from public, anon, authenticated;
++grant select on table public.carcove_servicios_publicos to authenticated;   -- filtrado por la política
++
++drop policy if exists carcove_svc_pub_select on public.carcove_servicios_publicos;
++create policy carcove_svc_pub_select on public.carcove_servicios_publicos
++  for select to authenticated
++  using (public.carcove_rol_activo() = 'administrador');
++-- Sin políticas de insert/update/delete: solo se escribe mediante las funciones de abajo.
++
++-- ---------- 2. Limpieza de texto ----------
++create or replace function public.carcove_pub_txt(v text, n integer)
++returns text language sql immutable set search_path = ''
++as $$
++  select nullif(left(btrim(regexp_replace(coalesce(v, ''), '[[:cntrl:]]', ' ', 'g')), n), '')
++$$;
++revoke all on function public.carcove_pub_txt(text, integer) from public, anon, authenticated;
++
++-- ---------- 3. Función pública: registrar un servicio (anon) ----------
++create or replace function public.carcove_registrar_servicio_publico(p_datos jsonb)
++returns jsonb language plpgsql volatile security definer set search_path = ''
++as $$
++declare
++  h        text := public.carcove_huella();
++  v_emp    text; v_pas text; v_ruta text; v_cond text; v_doc text; v_placa text;
++  v_fecha  text; v_tipo text; v_firma text; v_urb boolean := false;
++  v_pax    jsonb := '[]'::jsonb; v_tray jsonb := '[]'::jsonb;
++  v_datos  jsonb; v_id uuid;
++begin
++  -- Límite de abuso por dispositivo/IP (hash): 20 registros cada 10 minutos.
++  if random() < 0.02 then
++    delete from public.carcove_enlace_intentos where creado_en < now() - interval '1 day';
++  end if;
++  if h is not null then
++    if (select count(*) from public.carcove_enlace_intentos
++          where huella = h and accion = 'registro_publico' and creado_en > now() - interval '10 minutes') >= 20 then
++      return jsonb_build_object('ok', false, 'error', 'demasiados_intentos');
++    end if;
++    insert into public.carcove_enlace_intentos(huella, accion) values (h, 'registro_publico');
++  end if;
++
++  if p_datos is null or jsonb_typeof(p_datos) <> 'object' or octet_length(p_datos::text) > 600000 then
++    return jsonb_build_object('ok', false, 'error', 'datos_invalidos', 'campo', 'formulario');
++  end if;
++
++  -- Lista blanca de campos operativos. Nada económico se lee del cliente.
++  v_emp   := public.carcove_pub_txt(p_datos->>'empresa', 200);
++  v_pas   := public.carcove_pub_txt(p_datos->>'pasajero', 200);
++  v_ruta  := public.carcove_pub_txt(p_datos->>'ruta', 200);
++  v_cond  := public.carcove_pub_txt(p_datos->>'conductor', 200);
++  v_doc   := public.carcove_pub_txt(p_datos->>'docConductor', 40);
++  v_placa := upper(public.carcove_pub_txt(p_datos->>'placa', 12));
++  v_fecha := public.carcove_pub_txt(p_datos->>'fechaServicio', 25);
++  v_tipo  := public.carcove_pub_txt(p_datos->>'tipoServicio', 120);
++  v_firma := p_datos->>'firma';
++
++  if v_emp   is null then return jsonb_build_object('ok', false, 'error', 'datos_invalidos', 'campo', 'empresa');   end if;
++  if v_pas   is null then return jsonb_build_object('ok', false, 'error', 'datos_invalidos', 'campo', 'pasajero');  end if;
++  if v_ruta  is null then return jsonb_build_object('ok', false, 'error', 'datos_invalidos', 'campo', 'ruta');      end if;
++  if v_cond  is null then return jsonb_build_object('ok', false, 'error', 'datos_invalidos', 'campo', 'conductor'); end if;
++  if v_doc   is null then return jsonb_build_object('ok', false, 'error', 'datos_invalidos', 'campo', 'docConductor'); end if;
++  if v_placa is null then return jsonb_build_object('ok', false, 'error', 'datos_invalidos', 'campo', 'placa');     end if;
++  if v_fecha is not null and v_fecha !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$' then
++    return jsonb_build_object('ok', false, 'error', 'datos_invalidos', 'campo', 'fechaServicio');
++  end if;
++  if v_firma is not null and v_firma <> '' then
++    if v_firma !~ '^data:image/png;base64,[A-Za-z0-9+/=]+$' or char_length(v_firma) > 300000 then
++      return jsonb_build_object('ok', false, 'error', 'datos_invalidos', 'campo', 'firma');
++    end if;
++  else
++    v_firma := null;
++  end if;
++
++  -- Servicios urbanos (opcional): pasajeros y trayectos con lista blanca de campos y límites.
++  if coalesce(p_datos->>'modalidad', '') = 'urbano' and jsonb_typeof(p_datos->'trayectos') = 'array'
++     and jsonb_typeof(p_datos->'pasajeros') = 'array' then
++    select coalesce(jsonb_agg(jsonb_build_object(
++             'id', left(p->>'id', 40),
++             'nombre', public.carcove_pub_txt(p->>'nombre', 120),
++             'principal', coalesce(p->'principal' = 'true'::jsonb, false)) order by ord), '[]'::jsonb)
++      into v_pax
++      from (select p, ord from jsonb_array_elements(p_datos->'pasajeros') with ordinality as x(p, ord)
++             where jsonb_typeof(p) = 'object' and coalesce(p->>'id', '') <> ''
++               and public.carcove_pub_txt(p->>'nombre', 120) is not null
++             limit 300) q;
++
++    select coalesce(jsonb_agg(jsonb_build_object(
++             'id', left(coalesce(t->>'id', ''), 40),
++             'otro', coalesce(t->'otro' = 'true'::jsonb, false),
++             'origen', coalesce(public.carcove_pub_txt(t->>'origen', 200), ''),
++             'destino', coalesce(public.carcove_pub_txt(t->>'destino', 200), ''),
++             'ruta', coalesce(public.carcove_pub_txt(t->>'ruta', 200), ''),
++             'pasajeros', (select coalesce(jsonb_agg(left(i, 40)), '[]'::jsonb)
++                             from (select jsonb_array_elements_text(
++                                            case when jsonb_typeof(t->'pasajeros') = 'array' then t->'pasajeros' else '[]'::jsonb end) as i
++                                   limit 300) ii),
++             'obs', coalesce(public.carcove_pub_txt(t->>'obs', 500), '')) order by ord), '[]'::jsonb)
++      into v_tray
++      from (select t, ord from jsonb_array_elements(p_datos->'trayectos') with ordinality as y(t, ord)
++             where jsonb_typeof(t) = 'object' limit 200) q;
++
++    v_urb := jsonb_array_length(v_pax) > 0 and jsonb_array_length(v_tray) > 0;
++  end if;
++
++  v_datos := jsonb_build_object(
++    'empresa', v_emp, 'pasajero', v_pas, 'ruta', v_ruta,
++    'conductor', v_cond, 'docConductor', v_doc, 'placa', v_placa,
++    'fechaServicio', v_fecha, 'tipoServicio', v_tipo, 'firma', v_firma);
++  if v_urb then
++    v_datos := v_datos || jsonb_build_object('modalidad', 'urbano', 'pasajeros', v_pax, 'trayectos', v_tray);
++  end if;
++
++  insert into public.carcove_servicios_publicos (datos, registrado_huella, registrado_agente)
++  values (v_datos, h, public.carcove_agente())
++  returning id into v_id;
++
++  return jsonb_build_object('ok', true, 'referencia', upper(left(replace(v_id::text, '-', ''), 8)));
++end
++$$;
++revoke all on function public.carcove_registrar_servicio_publico(jsonb) from public;
++grant execute on function public.carcove_registrar_servicio_publico(jsonb) to anon, authenticated;
++
++-- ---------- 4. Función del administrador: marcar como importado ----------
++create or replace function public.carcove_servicio_publico_marcar(p_id uuid, p_numero integer)
++returns jsonb language plpgsql volatile security definer set search_path = ''
++as $$
++declare v_n integer;
++begin
++  if auth.uid() is null or coalesce(public.carcove_rol_activo(), '') <> 'administrador' then
++    return jsonb_build_object('ok', false, 'error', 'sin_permiso');
++  end if;
++  if p_id is null or p_numero is null or p_numero <= 0 then
++    return jsonb_build_object('ok', false, 'error', 'datos_invalidos');
++  end if;
++  update public.carcove_servicios_publicos
++     set estado = 'importado', servicio_numero = p_numero,
++         importado_por = auth.uid(), importado_en = now()
++   where id = p_id and estado = 'pendiente';
++  get diagnostics v_n = row_count;
++  return jsonb_build_object('ok', v_n > 0, 'error', case when v_n = 0 then 'no_encontrado_o_ya_importado' end);
++end
++$$;
++revoke all on function public.carcove_servicio_publico_marcar(uuid, integer) from public, anon;
++grant execute on function public.carcove_servicio_publico_marcar(uuid, integer) to authenticated;
++
++-- Refrescar el caché de PostgREST para que las funciones nuevas queden disponibles.
++notify pgrst, 'reload schema';
+diff --git a/05_revertir_registro_publico.sql b/05_revertir_registro_publico.sql
+new file mode 100644
+index 0000000..a07175f
+--- /dev/null
++++ b/05_revertir_registro_publico.sql
+@@ -0,0 +1,8 @@
++-- CARCOVE · 05 · Revertir. Elimina SOLO lo agregado por 05_registro_publico_servicios.sql.
++-- Los servicios ya importados siguen en carcove_servicios (no se tocan).
++-- ATENCIÓN: borra la bandeja, incluidos los registros de conductores que aún no se hayan importado.
++drop function if exists public.carcove_servicio_publico_marcar(uuid, integer);
++drop function if exists public.carcove_registrar_servicio_publico(jsonb);
++drop function if exists public.carcove_pub_txt(text, integer);
++drop table if exists public.carcove_servicios_publicos;
++notify pgrst, 'reload schema';
+diff --git a/index.html b/index.html
+index ccd2f1e..0108bf2 100644
+--- a/index.html
++++ b/index.html
+@@ -1,5 +1,5 @@
+ <!doctype html>
+-<html lang="es">
++<html lang="es" class="modo-publico">
+ <head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+@@ -80,6 +80,13 @@ table.kv{width:100%;border-collapse:collapse;font-size:13px}table.kv th{text-ali
+ .urb-mini{display:flex;gap:6px;margin-top:6px}.urb-mini button{padding:6px 10px;font-size:12px}
+ .urb-card .route{padding:10px 8px}
+ @media(max-width:650px){.urb-pax{grid-template-columns:28px minmax(0,1fr) auto;row-gap:6px}.urb-pax .urb-pname{grid-column:2/4}.urb-pax .urb-chk{grid-column:2}.urb-pax .urb-pdel{grid-column:3;padding:7px 11px;font-size:12.5px}.urb-addrow{flex-direction:column}.urb-acts{width:100%}.urb-acts button{flex:1}}
++/* Acceso: formulario público (sin sesión) vs. panel administrativo (con sesión). Por defecto se arranca en modo público. */
++.modo-publico .admin-only{display:none!important}html:not(.modo-publico) .public-only{display:none!important}
++.access{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}.access .hint{max-width:240px;text-align:right}
++.big-ok{text-align:center;padding:8px 4px 4px}.big-ok .ic{width:72px;height:72px;border-radius:50%;background:#e6f4ea;color:#1e6b35;font-size:40px;line-height:72px;margin:0 auto 12px;font-weight:800}.big-ok h2{margin:0 0 8px;font-size:22px}.big-ok p{margin:6px 0;font-size:15px}
++#registrarPublico{font-size:17px;padding:15px 22px;flex:1 1 100%}
++.modo-publico .side nav{display:none}
++@media(max-width:860px){.modo-publico .side{display:none}.top .access .hint{display:none}}
+ /* PWA · áreas seguras (notch y barra de inicio). env() vale 0 en equipos sin notch, así que no cambia nada allí. */
+ html{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+ @media(max-width:860px){.top{padding-top:calc(12px + env(safe-area-inset-top,0px))}.side{padding-bottom:calc(6px + env(safe-area-inset-bottom,0px));padding-left:calc(8px + env(safe-area-inset-left,0px));padding-right:calc(8px + env(safe-area-inset-right,0px))}main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}}
+@@ -90,16 +97,16 @@ html{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inse
+ <aside class="side no-print"><div class="side-logo"><img class="js-logo" id="logoImg" alt="CARCOVE Operador Turístico"></div>
+ <nav class="no-print">
+ <button class="tab active" data-tab="nuevo" data-t="Nuevo servicio"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nuevo servicio</button>
+-<button class="tab" data-tab="registros" data-t="Registros"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Registros</button>
+-<button class="tab" data-tab="oficina" data-t="Oficina y reportes"><svg viewBox="0 0 24 24"><path d="M3 3v18h18M7 15l4-4 3 3 5-6"/></svg>Oficina y reportes</button>
+-<button class="tab" data-tab="egresos" data-t="Egresos"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 21h16"/></svg>Egresos</button>
+-<button class="tab" data-tab="facturacion" data-t="Facturación"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h6"/></svg>Facturación</button>
++<button class="tab admin-only" data-tab="registros" data-t="Registros"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Registros</button>
++<button class="tab admin-only" data-tab="oficina" data-t="Oficina y reportes"><svg viewBox="0 0 24 24"><path d="M3 3v18h18M7 15l4-4 3 3 5-6"/></svg>Oficina y reportes</button>
++<button class="tab admin-only" data-tab="egresos" data-t="Egresos"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 21h16"/></svg>Egresos</button>
++<button class="tab admin-only" data-tab="facturacion" data-t="Facturación"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h6"/></svg>Facturación</button>
+ </nav><div class="side-foot">Gestión de servicios</div></aside>
+-<div class="shell"><header class="top no-print"><div><div class="eyebrow">CARCOVE · Gestión de servicios</div><h1 id="pageTitle">Nuevo servicio</h1></div><img class="js-logo top-logo" alt="CARCOVE"></header>
++<div class="shell"><header class="top no-print"><div><div class="eyebrow">CARCOVE · Gestión de servicios</div><h1 id="pageTitle">Nuevo servicio</h1></div><div class="access no-print"><span class="hint" id="accesoEstado" role="status" aria-live="polite"></span><button type="button" class="secondary public-only" id="btnIngresoAdmin">Ingreso administrativo</button><button type="button" class="secondary admin-only" id="btnSalirAdmin">Cerrar sesión</button></div><img class="js-logo top-logo" alt="CARCOVE"></header>
+ <main>
+ <section id="nuevo" class="view">
+  <div class="panel">
+-  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><div class="section-title">Registro de servicio</div><div class="hint">Completa una sola vez los datos del viaje.</div></div><span class="pill" id="voucherBadge">Voucher N.º 0001</span></div>
++  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><div class="section-title">Registro de servicio</div><div class="hint">Completa una sola vez los datos del viaje.</div><div class="hint public-only">No necesitas usuario ni contraseña. Llena los datos y pulsa «Registrar servicio».</div></div><span class="pill admin-only" id="voucherBadge">Voucher N.º 0001</span><span class="pill public-only">Registro de conductor</span></div>
+   <div class="grid" style="margin-top:16px">
+    <div class="field"><label>Empresa contratante *</label><input id="empresa" list="empresas" placeholder="Ej. EL SOL S.A.S."><datalist id="empresas"><option>EL SOL S.A.S.</option></datalist></div>
+    <div class="field"><label>Pasajero / funcionario *</label><input id="pasajero" placeholder="Nombre completo"></div>
+@@ -132,7 +139,7 @@ html{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inse
+   <button type="button" class="primary" id="urbTrayAdd">+ Agregar trayecto</button>
+   <div class="hint" style="margin-top:8px">Las observaciones se muestran en todos los vouchers, incluido el del cliente: no escribas valores ni datos internos.</div>
+  </div>
+- <div class="panel">
++ <div class="panel admin-only">
+   <div class="section-title">Sección 3 · Valor y recibo</div>
+   <div class="grid">
+    <div class="field"><label>Valor del servicio (COP) *</label><input id="valor" inputmode="numeric" placeholder="135000"><div class="value-box"><strong id="valorFmt">$0</strong><div class="hint" id="valorLetras">Cero pesos m/cte.</div></div></div>
+@@ -140,24 +147,24 @@ html{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inse
+   </div>
+  </div>
+  <div class="panel">
+-  <div class="section-title">Sección 4 · Vehículo y conductor</div>
++  <div class="section-title"><span class="admin-only">Sección 4 · Vehículo y conductor</span><span class="public-only">Sección 3 · Vehículo y conductor</span></div>
+   <div class="grid">
+    <div class="field"><label>Nombre del conductor *</label><input id="conductor" list="trabajadores" placeholder="Nombre completo"><datalist id="trabajadores"></datalist></div>
+    <div class="field"><label for="docConductor">Documento de identidad del conductor *</label><input id="docConductor" type="text" maxlength="40" autocomplete="off" placeholder="Número de cédula o documento"></div>
+    <div class="field"><label>Placa del vehículo *</label><input id="placa" placeholder="ABC123" style="text-transform:uppercase"></div>
+   </div>
+-  <div class="field" style="margin-top:14px"><label>Firma del pasajero (si firma en este dispositivo)</label><div class="signature-wrap"><canvas id="firma" class="signature"></canvas><button type="button" class="secondary" id="limpiarFirma">Borrar firma</button></div><div class="hint">La firma dibujada aquí es una demostración local. La firma por enlace remoto requiere publicar el sistema y habilitar enlaces seguros.</div></div>
++  <div class="field" style="margin-top:14px"><label>Firma del pasajero (si firma en este dispositivo)</label><div class="signature-wrap"><canvas id="firma" class="signature"></canvas><button type="button" class="secondary" id="limpiarFirma">Borrar firma</button></div><div class="hint admin-only">La firma dibujada aquí es una demostración local. La firma por enlace remoto requiere publicar el sistema y habilitar enlaces seguros.</div><div class="hint public-only">Opcional: si el pasajero está contigo, pídele que firme con el dedo.</div></div>
+   </div><div class="panel">
+-  <div class="section-title">Sección 5 · Estado, cobro y servicio delegado</div>
++  <div class="section-title"><span class="admin-only">Sección 5 · Estado, cobro y servicio delegado</span><span class="public-only">Sección 4 · Fecha del servicio</span></div>
+   <div class="grid">
+    <div class="field"><label for="fechaServicio">Fecha y hora del servicio</label><input id="fechaServicio" type="datetime-local"></div>
+    <div class="field"><label for="tipoServicio">Tipo de servicio</label><input id="tipoServicio" list="tiposServicio" placeholder="Si lo dejas vacío se completa según la ruta"><datalist id="tiposServicio"><option>Traslado aeropuerto</option><option>Turismo / otro servicio</option><option>Transporte empresarial</option></datalist></div>
+-   <div class="field"><label for="estadoServicio">Estado del servicio</label><select id="estadoServicio"><option value="pendiente">Pendiente</option><option value="asignado">Asignado</option><option value="realizado" selected>Realizado</option><option value="cancelado">Cancelado</option></select></div>
+-   <div class="field"><label for="estadoCobro">Cobro al cliente</label><select id="estadoCobro"><option value="pendiente">Pendiente de recibir</option><option value="parcial">Recibido parcialmente</option><option value="recibido">Recibido completo</option></select></div>
+-   <div class="field"><label for="valorRecibido">Dinero recibido del cliente (COP)</label><input id="valorRecibido" inputmode="numeric" placeholder="0"><div class="hint" id="pendienteHint">Pendiente de recibir: $0</div></div>
+-   <div class="field"><label>&nbsp;</label><label style="display:flex;gap:8px;align-items:flex-start;font-size:14px"><input id="delegado" type="checkbox" style="width:auto;margin-top:3px"> <span>Servicio delegado: lo recibió la empresa pero lo ejecuta otro trabajador o colaborador</span></label></div>
++   <div class="field admin-only"><label for="estadoServicio">Estado del servicio</label><select id="estadoServicio"><option value="pendiente">Pendiente</option><option value="asignado">Asignado</option><option value="realizado" selected>Realizado</option><option value="cancelado">Cancelado</option></select></div>
++   <div class="field admin-only"><label for="estadoCobro">Cobro al cliente</label><select id="estadoCobro"><option value="pendiente">Pendiente de recibir</option><option value="parcial">Recibido parcialmente</option><option value="recibido">Recibido completo</option></select></div>
++   <div class="field admin-only"><label for="valorRecibido">Dinero recibido del cliente (COP)</label><input id="valorRecibido" inputmode="numeric" placeholder="0"><div class="hint" id="pendienteHint">Pendiente de recibir: $0</div></div>
++   <div class="field admin-only"><label>&nbsp;</label><label style="display:flex;gap:8px;align-items:flex-start;font-size:14px"><input id="delegado" type="checkbox" style="width:auto;margin-top:3px"> <span>Servicio delegado: lo recibió la empresa pero lo ejecuta otro trabajador o colaborador</span></label></div>
+   </div>
+-  <div id="delegadoBox" class="subbox hidden">
++  <div id="delegadoBox" class="subbox hidden admin-only">
+    <div class="grid">
+     <div class="field"><label for="recibidoPor">Quién recibió / consiguió el servicio</label><input id="recibidoPor" placeholder="Propietario"></div>
+     <div class="field"><label for="pagoColab">Valor a pagar al colaborador (COP)</label><input id="pagoColab" inputmode="numeric" placeholder="0"></div>
+@@ -166,14 +173,14 @@ html{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inse
+     <div class="field full"><label style="display:flex;gap:8px;align-items:center;font-size:14px"><input id="crearEgreso" type="checkbox" checked style="width:auto"> Crear el egreso (pago al colaborador) con estos datos al guardar</label><div class="hint">El colaborador que ejecuta el servicio es el indicado en «Nombre del conductor» (Sección 4). Si ya existe un egreso para este voucher no se crea otro.</div></div>
+    </div>
+   </div>
+-  <div class="actions no-print"><button class="primary" id="guardar">Guardar servicio</button><button class="primary hidden" id="actualizar">Actualizar voucher</button><button class="secondary" id="pdf">Voucher interno PDF (con valor)</button><button class="secondary" id="pdfCliente">Voucher cliente PDF (sin valor)</button><button class="secondary" id="reciboPdf">Generar recibo de caja PDF</button><button class="secondary" id="ordenPdf">Generar orden de transporte PDF (sin valor)</button><button class="secondary" id="limpiar">Limpiar formulario</button></div>
+-  <p class="hint">El botón de PDF abre el diálogo de impresión del navegador: selecciona “Guardar como PDF”.</p>
++  <div class="actions no-print"><button class="primary public-only" id="registrarPublico">Registrar servicio</button><button class="primary admin-only" id="guardar">Guardar servicio</button><button class="primary hidden admin-only" id="actualizar">Actualizar voucher</button><button class="secondary admin-only" id="pdf">Voucher interno PDF (con valor)</button><button class="secondary admin-only" id="pdfCliente">Voucher cliente PDF (sin valor)</button><button class="secondary admin-only" id="reciboPdf">Generar recibo de caja PDF</button><button class="secondary admin-only" id="ordenPdf">Generar orden de transporte PDF (sin valor)</button><button class="secondary" id="limpiar">Limpiar formulario</button></div>
++  <p class="hint admin-only">El botón de PDF abre el diálogo de impresión del navegador: selecciona “Guardar como PDF”.</p>
+  </div>
+ </section>
+-<section id="registros" class="view hidden">
+- <div class="panel"><div class="section-title">Servicios registrados en este navegador</div><div class="hint">Estos registros se guardan localmente en este dispositivo. No se sincronizan entre usuarios.</div><div id="tablaRegistros"></div></div>
++<section id="registros" class="view hidden admin-only">
++ <div class="panel"><div class="section-title">Servicios registrados en este navegador</div><div class="hint">Estos registros se guardan localmente en este dispositivo. No se sincronizan entre usuarios.</div><div class="actions no-print" style="margin-top:10px;align-items:center"><button class="secondary" id="pubTraer">Traer servicios registrados por conductores</button><span class="hint" id="pubTraerEstado" role="status" aria-live="polite"></span></div><div id="tablaRegistros"></div></div>
+ </section>
+-<section id="oficina" class="view hidden">
++<section id="oficina" class="view hidden admin-only">
+  <div class="panel"><div class="section-title">Panel de oficina</div><div class="statgrid"><div class="stat clickable" id="statServicios" role="button" tabindex="0" aria-label="Servicios registrados: ver desglose por trabajador" title="Ver desglose por trabajador"><strong id="totalServicios">0</strong><span>Servicios registrados</span><span class="go">Ver por trabajador →</span></div><div class="stat"><strong id="totalValor">$0</strong><span>Valor acumulado</span></div><div class="stat"><strong id="totalEmpresas">0</strong><span>Empresas distintas</span></div></div>
+  <div class="actions no-print"><button class="primary" id="xlsServ"><svg class="btn-ic" viewBox="0 0 24 24" style="vertical-align:-4px;margin-right:6px"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 21h16"/></svg>Exportar a Excel (.xlsx)</button><button class="secondary" id="excel">Exportar CSV</button><button class="secondary" id="backup">Descargar respaldo JSON</button><label class="secondary" style="cursor:pointer">Importar respaldo <input id="importar" type="file" accept=".json,application/json" style="display:none"></label></div></div>
+  <div class="panel" id="finPanel"><div class="section-title">Panel financiero</div><div class="hint">Se calcula con los servicios y egresos registrados y se actualiza solo al agregar o modificar datos.</div>
+@@ -192,7 +199,7 @@ html{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inse
+   <div id="finTabla" style="margin-top:14px"></div></div>
+   <div class="panel"><div class="section-title">Datos de la empresa para completar</div><div class="grid"><div class="field"><label>Razón social</label><input id="legalNombre" placeholder="CARCOVE / razón social completa"></div><div class="field"><label>NIT</label><input id="legalNit" placeholder="NIT y dígito de verificación"></div><div class="field"><label>RNT</label><input id="legalRnt" placeholder="Número RNT si aplica"></div><div class="field"><label>Dirección</label><input id="legalDireccion" placeholder="Dirección comercial"></div><div class="field"><label>Propietario (quien recibe los servicios)</label><input id="legalPropietario" placeholder="Nombre del propietario"></div><div class="field full"><label>Texto legal adicional aprobado</label><textarea id="legalTexto" rows="2" placeholder="Incluir aquí el texto revisado por asesor legal/contador"></textarea></div></div><div class="actions no-print"><button class="primary" id="guardarConfig">Guardar datos de empresa</button></div><p class="hint">La mención de normas de tránsito, protección de menores, RNT y requisitos tributarios debe confirmarse según el servicio y la situación legal de la empresa.</p></div>
+ </section>
+-<section id="desglose" class="view hidden">
++<section id="desglose" class="view hidden admin-only">
+  <div class="panel">
+   <div class="backrow no-print"><button class="secondary" id="dgVolver">← Volver al panel de oficina</button></div>
+   <div class="section-title">Servicios registrados · desglose por trabajador</div>
+@@ -208,7 +215,7 @@ html{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inse
+  </div>
+  <div id="dgContenido"></div>
+ </section>
+-<section id="egresos" class="view hidden">
++<section id="egresos" class="view hidden admin-only">
+  <div class="panel">
+   <div class="section-title">Registrar egreso · pago a trabajador o colaborador</div>
+   <div class="field" style="margin-bottom:12px"><label for="egDesdeServ">Generar desde un servicio delegado</label><select id="egDesdeServ"></select><div class="hint">Completa beneficiario, concepto, voucher y valor automáticamente; revísalos antes de guardar.</div></div>
+@@ -240,7 +247,7 @@ html{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inse
+   <div id="egTabla"></div>
+  </div>
+ </section>
+-<section id="facturacion" class="view hidden">
++<section id="facturacion" class="view hidden admin-only">
+  <div class="panel" id="fcCloudPanel"><div class="section-title">Conexión segura con la base de datos</div>
+   <div class="hint" style="margin-bottom:12px">Inicia sesión con el usuario creado en Supabase. La conexión sincroniza las facturas y los datos del emisor; los vouchers y demás módulos conservan su funcionamiento actual en este dispositivo.</div>
+   <div class="grid">
+@@ -779,6 +786,7 @@ $('actualizar').addEventListener('click',()=>{
+  if(i<0){alert('No se encontró el voucher que se está editando. Puede que se haya borrado.');return}
+  const old=a[i];a[i]={...old,...d,numero:old.numero,fecha:old.fecha};
+  if(d.modalidad!=='urbano'){delete a[i].modalidad;delete a[i].pasajeros;delete a[i].trayectos}
++ if(a[i].pendienteValor&&Number(a[i].valor)>0)delete a[i].pendienteValor; /* registro de conductor: el administrador ya ingresó el valor */
+  if(!saveAll(a))return;
+  const extra=$('crearEgreso').checked?autoEgreso(a[i]):'';
+  const n=old.numero;syncPagos();exitEdit();renderAll();
+@@ -787,10 +795,11 @@ $('actualizar').addEventListener('click',()=>{
+ function currentOrLatest(){let d=getForm();return d}
+ $('pdf').addEventListener('click',()=>{let d=getForm();if(!validate(d,{vista:true}))return;printableWindow('Voucher CARCOVE',docSheet({kind:'internal',n:d.numero,f:d.fechaServicio,e:d.empresa,c:d.centro,p:d.pasajero,i:d.cedula,r:d.ruta,t:d.tipoServicio,k:d.conductor,kd:d.docConductor,pl:d.placa,fm:d.firma,valor:d.valor,letras:d.valorLetras,recibo:d.recibo,cuenta:d.cuenta,estado:estadoServ(d),u:urbView(d),gen:new Date().toLocaleString('es-CO')}))});
+ function initFormDefaults(){$('fechaServicio').value=nowLocalInput();$('tipoServicio').value='';$('estadoServicio').value='realizado';$('estadoCobro').value='pendiente';$('valorRecibido').value='';$('delegado').checked=false;$('delegadoBox').classList.add('hidden');$('recibidoPor').value='';$('pagoColab').value='';$('estadoPagoColab').value='pendiente';$('crearEgreso').checked=true}
+-$('limpiar').addEventListener('click',()=>{if(!confirm('¿Limpiar los campos del formulario?'))return;['empresa','centro','pasajero','cedula','valor','conductor','docConductor','placa','rutaOtro'].forEach(id=>$(id).value='');$('recibo').checked=true;$('cuenta').checked=false;$('rutaOrigen').value='Medellín';$('rutaDestino').value=AIRPORT;otroBtn.classList.remove('selected');syncRoute();urbReset();clearSignature();initFormDefaults();exitEdit();updateValue();updateShare()});
++function resetForm(){['empresa','centro','pasajero','cedula','valor','conductor','docConductor','placa','rutaOtro'].forEach(id=>$(id).value='');$('recibo').checked=true;$('cuenta').checked=false;$('rutaOrigen').value='Medellín';$('rutaDestino').value=AIRPORT;otroBtn.classList.remove('selected');syncRoute();urbReset();clearSignature();initFormDefaults();exitEdit();updateValue();updateShare()}
++$('limpiar').addEventListener('click',()=>{if(!confirm('¿Limpiar los campos del formulario?'))return;resetForm()});
+ function row(a,b,c=''){return `<tr><td class="label">${a}</td><td class="value ${c}">${String(b??'').replace(/[&<>"]/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[s]))}</td></tr>`}
+-function tagsFor(d){const e=estadoServ(d);let t=' <span class="pill '+({realizado:'pill-ok',cancelado:'pill-bad',pendiente:'pill-warn',asignado:'pill-warn'}[e])+'">'+ESTADO_SERV[e]+'</span>';if(d.delegado)t+=' <span class="pill">Delegado</span>';const u=urbView(d);if(u)t+=' <span class="pill pill-info">Servicios urbanos · '+u.t.length+' trayecto'+(u.t.length===1?'':'s')+'</span>';return '<br>'+t}
+-function renderTable(){let a=stored();$('tablaRegistros').innerHTML=a.length?`<table class="service-list"><thead><tr><th>Voucher</th><th>Fecha</th><th>Empresa / pasajero</th><th>Ruta</th><th>Valor</th><th>Acción</th></tr></thead><tbody>${a.slice().reverse().map(d=>`<tr><td>${pad4(d.numero)}</td><td>${fmtDate(svcDate(d))}</td><td>${esc(d.empresa)}<br><span class="hint">${esc(d.pasajero)}</span>${tagsFor(d)}</td><td>${esc(rutaView(d.ruta))}</td><td>${money(d.valor)}</td><td><button class="secondary" onclick="loadRecord(${Number(d.numero)})">Ver</button> <button class="secondary" onclick="openDetail(${Number(d.numero)})">Detalle</button> <button class="danger" onclick="deleteRecord(${Number(d.numero)})">Borrar</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Aún no hay servicios guardados en este navegador.</div>'}
++function tagsFor(d){const e=estadoServ(d);let t=' <span class="pill '+({realizado:'pill-ok',cancelado:'pill-bad',pendiente:'pill-warn',asignado:'pill-warn'}[e])+'">'+ESTADO_SERV[e]+'</span>';if(d.delegado)t+=' <span class="pill">Delegado</span>';if(d.origenRegistro==='conductor')t+=' <span class="pill">Registrado por conductor</span>';const u=urbView(d);if(u)t+=' <span class="pill pill-info">Servicios urbanos · '+u.t.length+' trayecto'+(u.t.length===1?'':'s')+'</span>';return '<br>'+t}
++function renderTable(){let a=stored();$('tablaRegistros').innerHTML=a.length?`<table class="service-list"><thead><tr><th>Voucher</th><th>Fecha</th><th>Empresa / pasajero</th><th>Ruta</th><th>Valor</th><th>Acción</th></tr></thead><tbody>${a.slice().reverse().map(d=>`<tr><td>${pad4(d.numero)}</td><td>${fmtDate(svcDate(d))}</td><td>${esc(d.empresa)}<br><span class="hint">${esc(d.pasajero)}</span>${tagsFor(d)}</td><td>${esc(rutaView(d.ruta))}</td><td>${d.pendienteValor?'<span class="pill pill-warn">Pendiente de valor</span>':money(d.valor)}</td><td><button class="secondary" onclick="loadRecord(${Number(d.numero)})">Editar</button> <button class="secondary" onclick="openDetail(${Number(d.numero)})">Detalle</button> <button class="danger" onclick="deleteRecord(${Number(d.numero)})">Borrar</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Aún no hay servicios guardados en este navegador.</div>'}
+ function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+ window.loadRecord=n=>{let d=stored().find(x=>Number(x.numero)===Number(n));if(!d)return;closeModal();['empresa','centro','pasajero','cedula','valor','conductor','docConductor','placa'].forEach(k=>$(k).value=d[k]??'');applyRouteString(d.ruta);$('recibo').checked=!!d.recibo;$('cuenta').checked=!!d.cuenta;
+  clearSignature();
+@@ -867,7 +876,7 @@ $('delegado').addEventListener('change',()=>{const on=$('delegado').checked;$('d
+ function workerNames(all){const sp=new Map();all.forEach(d=>{const nm=String(d.conductor||'').trim();if(!nm)return;const k=norm(nm);if(!sp.has(k))sp.set(k,new Map());const m=sp.get(k);m.set(nm,(m.get(nm)||0)+1)});const out=new Map();sp.forEach((m,k)=>out.set(k,[...m.entries()].sort((a,b)=>b[1]-a[1])[0][0]));return out}
+ function groupByWorker(list,names){const m=new Map();list.forEach(d=>{const k=norm(d.conductor)||'__none__';if(!m.has(k))m.set(k,[]);m.get(k).push(d)});return [...m.entries()].map(([key,items])=>({key,items,name:key==='__none__'?'Sin trabajador asignado':(names.get(key)||key)})).sort((a,b)=>b.items.length-a.items.length||a.name.localeCompare(b.name,'es'))}
+ function fillSelect(sel,first,opts){const cur=sel.value;sel.innerHTML=`<option value="">${esc(first)}</option>`+opts.map(o=>`<option value="${esc(o.v)}">${esc(o.t)}</option>`).join('');sel.value=opts.some(o=>o.v===cur)?cur:''}
+-function refreshLists(){const all=stored(),names=workerNames(all);const set=new Set([...names.values()]);egList().forEach(e=>{if(e.beneficiario)set.add(String(e.beneficiario).trim())});$('trabajadores').innerHTML=[...set].sort((a,b)=>a.localeCompare(b,'es')).map(n=>`<option value="${esc(n)}"></option>`).join('')}
++function refreshLists(){if(document.documentElement.classList.contains('modo-publico')){$('trabajadores').innerHTML='';return}const all=stored(),names=workerNames(all);const set=new Set([...names.values()]);egList().forEach(e=>{if(e.beneficiario)set.add(String(e.beneficiario).trim())});$('trabajadores').innerHTML=[...set].sort((a,b)=>a.localeCompare(b,'es')).map(n=>`<option value="${esc(n)}"></option>`).join('')}
+ 
+ /* =====================================================================
+    NUEVO · Ventana de detalle (modal)
+@@ -1333,11 +1342,11 @@ async function fcStartSession(session){carcoveSession=session;if(!session){carco
+ function fcInitCloud(){const cfg=SB_CFG;
+  if(!window.supabase||!window.supabase.createClient){fcStatus('No se cargó la biblioteca de conexión. Verifica internet y vuelve a abrir el archivo.','error');return}
+  carcoveSb=window.supabase.createClient(cfg.url,cfg.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+- $('fcCloudLogin').addEventListener('click',async()=>{const email=$('fcCloudEmail').value.trim(),password=$('fcCloudPassword').value;if(!email||!password){fcStatus('Escribe el correo y la contraseña del usuario de Supabase.','error');return}try{fcStatus('Iniciando sesión…');const r=await carcoveSb.auth.signInWithPassword({email,password});if(r.error)throw r.error;await fcStartSession(r.data.session);$('fcCloudPassword').value=''}catch(e){fcStatus('No se pudo iniciar sesión: '+(e.message||e),'error')}});
++ $('fcCloudLogin').addEventListener('click',async()=>{const email=$('fcCloudEmail').value.trim(),password=$('fcCloudPassword').value;if(!email||!password){fcStatus('Escribe el correo y la contraseña del usuario de Supabase.','error');return}try{fcStatus('Iniciando sesión…');const r=await carcoveSb.auth.signInWithPassword({email,password});if(r.error)throw r.error;await fcStartSession(r.data.session);$('fcCloudPassword').value='';await afterAuth()}catch(e){fcStatus('No se pudo iniciar sesión: '+(e.message||e),'error');applyAccessMode()}});
+  $('fcCloudLogout').addEventListener('click',async()=>{try{await carcoveSb.auth.signOut();carcoveSession=null;carcoveCloudRole=null;fcStatus('Sesión cerrada. Las funciones locales siguen disponibles.');$('fcCloudLogout').classList.add('hidden');feReset();renderFact()}catch(e){fcStatus('Error al cerrar sesión: '+e.message,'error')}});
+  $('fcCloudSync').addEventListener('click',async()=>{try{if(!carcoveSession)throw new Error('Primero inicia sesión.');await corePullMerge();await fcPullCloud();await feLoad();renderFact()}catch(e){fcStatus('No se pudo sincronizar: '+(e.message||e),'error')}});
+- carcoveSb.auth.getSession().then(async r=>{if(r.error)throw r.error;if(r.data.session)await fcStartSession(r.data.session)}).catch(e=>fcStatus('No se pudo restaurar la sesión: '+(e.message||e),'error'));
+- carcoveSb.auth.onAuthStateChange((_event,session)=>{if(!session){carcoveSession=null;carcoveCloudRole=null}})
++ carcoveSb.auth.getSession().then(async r=>{if(r.error)throw r.error;if(r.data.session){setAccesoEstado('Verificando sesión…');await fcStartSession(r.data.session)}await afterAuth()}).catch(e=>{fcStatus('No se pudo restaurar la sesión: '+(e.message||e),'error');applyAccessMode()});
++ carcoveSb.auth.onAuthStateChange((_event,session)=>{if(!session){carcoveSession=null;carcoveCloudRole=null;applyAccessMode()}})
+ }
+ 
+ const FCF=[['hRut','Facturador · copiar tal como aparece en el RUT','h'],['razon','Razón social'],['nit','NIT (con dígito de verificación)'],['resp','Responsabilidades tributarias (copiar del RUT; el RNT no reemplaza este dato)'],['dir','Dirección'],['ciudad','Ciudad / municipio'],['tel','Teléfono'],['mail','Correo'],['rnt','Registro Nacional de Turismo (RNT)'],['hRes','Resolución de numeración de PRODUCCIÓN (formato 1876)','h'],['rNum','Número de la resolución'],['rFecha','Fecha de la resolución','date'],['rPref','Prefijo autorizado'],['rDesde','Rango autorizado · desde'],['rHasta','Rango autorizado · hasta'],['rVigD','Vigencia desde','date'],['rVig','Vigencia hasta','date'],['hIva','IVA por defecto (opcional, solo si lo definió el contador)','h'],['ivaDef','IVA % por defecto'],['ivaPor','Definido por (nombre del contador)'],['hCert','Certificado de firma digital (se gestiona en el portal DIAN; aquí solo su estado)','h'],['certEstado','Estado del certificado','sel:sin_confirmar=Sin confirmar|solicitado=Solicitado en el portal DIAN|configurado=Configurado en el software gratuito'],['certVig','Vigencia del certificado hasta','date'],['hHab','Habilitación','h'],['fInicio','Fecha de inicio de operación elegida en el portal','date']];
+@@ -1678,6 +1687,129 @@ $('modalBody').addEventListener('click',e=>{const cpy=e.target.closest('[data-co
+  const dl=e.target.closest('[data-fdl]');if(dl){const x=FE.list.find(y=>y.id===dl.dataset.id);if(x)feDownload(x[dl.dataset.fdl+'_path'],x[dl.dataset.fdl+'_nombre']||feNumTxt(x)+'.'+dl.dataset.fdl).catch(err=>alert(err.message||err))}});
+ document.querySelector('[data-tab="facturacion"]').addEventListener('click',()=>{if(feOn()&&!FE.loaded)feReload()});
+ 
++/* =====================================================================
++   ACCESO · Formulario público de conductores (sin sesión) y panel administrativo (con sesión)
++   - Sin sesión (o sin rol administrativo): solo se ve «Nuevo servicio», sin Sección 3 (valor y recibo) ni datos
++     de cobro. «Registrar servicio» envía SOLO campos operativos a la función RPC carcove_registrar_servicio_publico,
++     que vuelve a validar y filtra en el servidor. El conductor no puede consultar, editar ni borrar registros.
++   - Con sesión (administrador, facturación u operador): la aplicación completa, igual que antes.
++   - El administrador trae los servicios de conductores a «Registros» (pendientes de valor) y les asigna el valor con «Editar».
++   ===================================================================== */
++const isPublicMode=()=>document.documentElement.classList.contains('modo-publico');
++function setAccesoEstado(t){const el=$('accesoEstado');if(el)el.textContent=t||''}
++function applyAccessMode(){
++ const admin=coreCanWrite(),wasAdmin=!isPublicMode();
++ document.documentElement.classList.toggle('modo-publico',!admin);
++ if(admin){setAccesoEstado(carcoveSession&&carcoveSession.user?String(carcoveSession.user.email||''):'');refreshLists();renderAll();return}
++ setAccesoEstado('');$('trabajadores').innerHTML='';
++ if(wasAdmin){closeModal();resetForm()}else if(editing)resetForm(); /* no dejar datos internos en el formulario público */
++ document.querySelector('[data-tab="nuevo"]').click();
++}
++async function afterAuth(){applyAccessMode();if(coreCanWrite())await pubImport({silent:true})}
++
++/* ---- Ingreso administrativo ---- */
++function openLogin(){
++ openModal('Ingreso administrativo',`<form id="loginForm"><div class="hint" style="margin-bottom:12px">Solo para la administración de CARCOVE. Los conductores no necesitan ingresar: registran el servicio directamente en el formulario.</div><div class="grid"><div class="field"><label for="lgEmail">Correo</label><input id="lgEmail" type="email" autocomplete="username" required></div><div class="field"><label for="lgPass">Contraseña</label><input id="lgPass" type="password" autocomplete="current-password" required></div></div><div id="lgMsg" class="hint" role="status" aria-live="polite" style="margin-top:10px"></div><div class="actions"><button class="primary" type="submit" id="lgBtn">Ingresar</button></div></form>`);
++ setTimeout(()=>{const i=$('lgEmail');if(i)i.focus()},0);
++}
++$('btnIngresoAdmin').addEventListener('click',openLogin);
++$('btnSalirAdmin').addEventListener('click',()=>{if(confirm('¿Cerrar la sesión administrativa en este dispositivo?'))$('fcCloudLogout').click()});
++$('modalBody').addEventListener('submit',async e=>{
++ if(!e.target||e.target.id!=='loginForm')return;e.preventDefault();
++ const email=$('lgEmail').value.trim(),password=$('lgPass').value,msg=$('lgMsg'),btn=$('lgBtn');
++ if(!email||!password){msg.textContent='Escribe el correo y la contraseña.';return}
++ if(!carcoveSb){msg.textContent='No se pudo cargar la conexión. Revisa tu internet y recarga la página.';return}
++ btn.disabled=true;msg.textContent='Ingresando…';
++ try{
++  const r=await carcoveSb.auth.signInWithPassword({email,password});if(r.error)throw r.error;
++  let startErr=null;try{await fcStartSession(r.data.session)}catch(e2){startErr=e2} /* p. ej. un módulo opcional falló: el rol ya quedó validado */
++  if(!coreCanWrite())throw startErr||new Error('Este usuario no tiene permisos de administración en CARCOVE.');
++  closeModal();await afterAuth();
++  if(startErr)fcStatus('Sesión iniciada, pero parte de la sincronización falló: '+(startErr.message||startErr),'error');
++ }catch(err){
++  if(!coreCanWrite()){try{await carcoveSb.auth.signOut()}catch(_){}carcoveSession=null;carcoveCloudRole=null}
++  const m=String(err&&err.message||err);
++  if($('lgMsg')){$('lgMsg').textContent=/invalid login credentials/i.test(m)?'Correo o contraseña incorrectos.':'No se pudo ingresar: '+m;$('lgBtn').disabled=false}
++ }
++});
++
++/* ---- Registro público (conductores) ---- */
++function sigPngSmall(){const s=Math.min(1,700/Math.max(1,canvas.width)),o=document.createElement('canvas');o.width=Math.max(1,Math.round(canvas.width*s));o.height=Math.max(1,Math.round(canvas.height*s));o.getContext('2d').drawImage(canvas,0,0,o.width,o.height);return o.toDataURL('image/png')}
++/* Solo campos operativos: ningún valor, cobro, pago, egreso ni dato interno. */
++function getPublicForm(){
++ const rutaFinal=route==='Otro / Turismo'?($('rutaOtro').value.trim()||route):route;
++ const d={empresa:$('empresa').value.trim(),pasajero:$('pasajero').value.trim(),ruta:rutaFinal,conductor:$('conductor').value.trim(),docConductor:$('docConductor').value.trim(),placa:$('placa').value.trim().toUpperCase(),fechaServicio:$('fechaServicio').value||nowLocalInput(),tipoServicio:$('tipoServicio').value.trim(),firma:hasSig?sigPngSmall():''};
++ urbApply(d);return d;
++}
++function validatePublic(d){
++ if(!isOtro()){
++  if(!$('rutaOrigen').value){alert('Selecciona el origen del servicio.');$('rutaOrigen').focus();return false}
++  if(!$('rutaDestino').value){alert('Selecciona el destino del servicio.');$('rutaDestino').focus();return false}
++  if($('rutaOrigen').value===$('rutaDestino').value&&!confirm('El origen y el destino son el mismo lugar ('+$('rutaOrigen').value+'). ¿Continuar de todos modos?'))return false}
++ for(const [k,label] of [['empresa','Empresa contratante'],['pasajero','Pasajero / funcionario'],['conductor','Nombre del conductor'],['docConductor','Documento de identidad del conductor'],['placa','Placa del vehículo']]){if(!d[k]){alert('Falta llenar: '+label);$(k).focus();return false}}
++ if(isNaN(new Date(d.fechaServicio))){alert('La fecha y hora del servicio no es válida.');$('fechaServicio').focus();return false}
++ return urbValidate(d);
++}
++const PUB_CAMPO={empresa:'Empresa contratante',pasajero:'Pasajero / funcionario',ruta:'Ruta',conductor:'Nombre del conductor',docConductor:'Documento de identidad del conductor',placa:'Placa del vehículo',fechaServicio:'Fecha y hora del servicio',firma:'Firma (bórrala y vuelve a firmar)',formulario:'Formulario'};
++let pubSending=false;
++$('registrarPublico').addEventListener('click',async()=>{
++ if(pubSending)return;const d=getPublicForm();if(!validatePublic(d))return;
++ if(!carcoveSb){alert('No hay conexión con el sistema. Revisa tu internet, recarga la página e inténtalo de nuevo.');return}
++ const b=$('registrarPublico');pubSending=true;b.disabled=true;b.textContent='Guardando…';
++ try{
++  const r=await carcoveSb.rpc('carcove_registrar_servicio_publico',{p_datos:d});if(r.error)throw r.error;const x=r.data;
++  if(!x||!x.ok){alert(x&&x.error==='demasiados_intentos'?'Se registraron demasiados servicios seguidos desde este equipo. Espera unos minutos e inténtalo de nuevo.':x&&x.error==='datos_invalidos'?'Revisa este dato: '+(PUB_CAMPO[x.campo]||x.campo||'formulario')+'.':'No se pudo guardar el servicio. Inténtalo de nuevo.');return}
++  resetForm();window.scrollTo(0,0);
++  openModal('Servicio registrado',`<div class="big-ok"><div class="ic" aria-hidden="true">✓</div><h2>¡Servicio guardado correctamente!</h2><p>La oficina de CARCOVE ya lo recibió.</p><p class="hint">Referencia: <b>${esc(x.referencia||'')}</b></p><div class="actions" style="justify-content:center"><button class="primary" type="button" data-act="pubotro">Registrar otro servicio</button></div></div>`);
++ }catch(e){alert('No se pudo guardar el servicio. Revisa tu conexión a internet e inténtalo de nuevo. Tus datos siguen en el formulario.\n\nDetalle: '+(e.message||e))}
++ finally{pubSending=false;b.disabled=false;b.textContent='Registrar servicio'}
++});
++$('modalBody').addEventListener('click',e=>{if(e.target.closest('[data-act="pubotro"]')){closeModal();window.scrollTo(0,0);$('empresa').focus()}});
++
++/* ---- Administrador: traer servicios de conductores a «Registros» ---- */
++let pubImportBusy=false,pubImportLast=0;
++const pubTxt=(v,n)=>typeof v==='string'?v.slice(0,n).trim():'';
++function fromPublic(row,numero){
++ const s=row&&row.datos&&typeof row.datos==='object'?row.datos:{},ruta=pubTxt(s.ruta,200),fs=pubTxt(s.fechaServicio,25);
++ const d={numero,fecha:row.creado_en||new Date().toISOString(),empresa:pubTxt(s.empresa,200),centro:'',pasajero:pubTxt(s.pasajero,200),cedula:'',ruta,valor:null,valorLetras:'',recibo:true,cuenta:false,
++  conductor:pubTxt(s.conductor,200),docConductor:pubTxt(s.docConductor,40),placa:pubTxt(s.placa,12).toUpperCase(),rnt:'',nit:'',firma:SIG_OK(s.firma)?s.firma:'',
++  fechaServicio:/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(fs)?fs.slice(0,16):toLocalInput(row.creado_en),tipoServicio:pubTxt(s.tipoServicio,120)||autoTipo(ruta),estadoServicio:'realizado',
++  valorRecibido:0,estadoCobro:'pendiente',delegado:false,recibidoPor:'',pagoColaborador:0,estadoPagoColab:'',
++  origenRegistro:'conductor',pendienteValor:true,publicoId:String(row.id),registradoEn:row.creado_en||''};
++ if(s.modalidad==='urbano'&&Array.isArray(s.pasajeros)&&Array.isArray(s.trayectos)){
++  d.modalidad='urbano';
++  d.pasajeros=s.pasajeros.filter(p=>p&&typeof p==='object').map(p=>({id:String(p.id||''),nombre:pubTxt(p.nombre,120),principal:p.principal===true})).filter(p=>p.id&&p.nombre);
++  d.trayectos=s.trayectos.filter(t=>t&&typeof t==='object').map(t=>({id:String(t.id||urbId('t')),otro:t.otro===true,origen:pubTxt(t.origen,200),destino:pubTxt(t.destino,200),ruta:pubTxt(t.ruta,200),pasajeros:Array.isArray(t.pasajeros)?t.pasajeros.map(String):[],obs:pubTxt(t.obs,500)}));
++ }
++ return d;
++}
++async function pubImport(opts){opts=opts||{};const st=$('pubTraerEstado'),say=t=>{if(st)st.textContent=t};
++ if(!carcoveSb||!carcoveSession){if(!opts.silent)say('Inicia sesión para traer los registros.');return}
++ if(carcoveCloudRole!=='administrador'){if(!opts.silent)say('Solo el rol administrador puede traer los servicios registrados por conductores.');return}
++ if(pubImportBusy)return;pubImportBusy=true;pubImportLast=Date.now();say('Buscando servicios nuevos de conductores…');
++ try{
++  const r=await carcoveSb.from('carcove_servicios_publicos').select('id,datos,creado_en').eq('estado','pendiente').order('creado_en',{ascending:true}).limit(200);
++  if(r.error)throw r.error;const rows=r.data||[],hora=new Date().toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'});
++  if(!rows.length){say('No hay servicios nuevos de conductores (revisado a las '+hora+').');return}
++  const a=stored(),byPub=new Map(a.filter(x=>x&&x.publicoId).map(x=>[String(x.publicoId),x]));
++  let next=Math.max(3900,a.reduce((m,x)=>Math.max(m,Number(x.numero)||0),0),Number(localStorage.getItem(K.vn))||0);
++  const nuevos=[],marcas=[];
++  for(const row of rows){let d=byPub.get(String(row.id));if(!d){d=fromPublic(row,++next);a.push(d);nuevos.push(d)}marcas.push([row.id,Number(d.numero),d])} /* si ya existía (reintento) no se duplica */
++  if(nuevos.length){if(!saveAll(a))throw new Error('No se pudo guardar en este navegador.');writeKey(K.vn,String(next))}
++  /* 1.º queda en carcove_servicios como cualquier voucher del administrador; 2.º se marca como importado en la bandeja. */
++  const uid=carcoveSession.user.id,now=new Date().toISOString();
++  fcThrowIfError(await carcoveSb.from('carcove_servicios').upsert(marcas.map(([,n,d])=>({creado_por:uid,numero:n,datos:d,actualizado_en:now})),{onConflict:'creado_por,numero'}));
++  let fallos=0;for(const [id,n] of marcas){try{const x=await carcoveSb.rpc('carcove_servicio_publico_marcar',{p_id:id,p_numero:n});if(x.error||!x.data||!x.data.ok)fallos++}catch(_){fallos++}}
++  syncPagos();renderAll();
++  const txt=nuevos.length?nuevos.length+' servicio(s) nuevo(s) de conductores agregado(s) a «Registros» como «Pendiente de valor» (revisado a las '+hora+').':'Sin servicios nuevos (revisado a las '+hora+').';
++  say(txt+(fallos?' '+fallos+' no se pudieron marcar como importados; se reintentará sin duplicarlos.':''));
++  if(nuevos.length&&opts.silent)alert('Hay '+nuevos.length+' servicio(s) nuevo(s) registrado(s) por conductores.\nEstán en «Registros» con la etiqueta «Pendiente de valor». Usa «Editar» para ingresar el valor.');
++ }catch(e){const m=String(e&&e.message||e);say('No se pudieron traer los servicios de conductores: '+m+(/carcove_servicios_publicos|carcove_servicio_publico_marcar|schema cache/i.test(m)?' Verifica que la migración 05 de Supabase esté ejecutada.':''))}
++ finally{pubImportBusy=false}
++}
++$('pubTraer').addEventListener('click',()=>pubImport({}));
++document.querySelector('[data-tab="registros"]').addEventListener('click',()=>{if(Date.now()-pubImportLast>60000)pubImport({silent:true})});
++
+ fcLoadCfg();fcRenderLines();fcInitCloud();
+ window.addEventListener('resize',resizeCanvas);resizeCanvas();loadConfigFields();urbSync();initFormDefaults();updateValue();updateShare();syncPagos();refreshBadge();renderStats();
+ })();
+-- 
+2.43.0
+
