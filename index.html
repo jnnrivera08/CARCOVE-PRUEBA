@@ -768,7 +768,8 @@ function autoEgreso(d){
 }
 function exitEdit(){editing=null;editingRec=null;refreshBadge()}
 function renderAll(){renderStats();renderTable();if(!$('desglose').classList.contains('hidden'))renderDesglose();renderEgresos();refreshBadge()}
-$('guardar').addEventListener('click',()=>{
+$('guardar').addEventListener('click',async()=>{
+ if(carcoveSb&&carcoveSession&&carcoveCloudRole==='administrador'){try{await pubImport({silent:true})}catch(_){}} /* trae antes los N.º ya asignados a conductores (migración 06) para no repetirlos */
  const d=getForm();if(!validate(d))return;
  if(editing){d.numero=nextVoucher();d.fecha=new Date().toISOString();d.firma=hasSig?canvas.toDataURL('image/png'):''}
  const a=stored();
@@ -1760,11 +1761,13 @@ $('registrarPublico').addEventListener('click',async()=>{
   const r=await carcoveSb.rpc('carcove_registrar_servicio_publico',{p_datos:d});if(r.error)throw r.error;const x=r.data;
   if(!x||!x.ok){alert(x&&x.error==='demasiados_intentos'?'Se registraron demasiados servicios seguidos desde este equipo. Espera unos minutos e inténtalo de nuevo.':x&&x.error==='datos_invalidos'?'Revisa este dato: '+(PUB_CAMPO[x.campo]||x.campo||'formulario')+'.':'No se pudo guardar el servicio. Inténtalo de nuevo.');return}
   resetForm();window.scrollTo(0,0);
-  openModal('Servicio registrado',`<div class="big-ok"><div class="ic" aria-hidden="true">✓</div><h2>¡Servicio guardado correctamente!</h2><p>La oficina de CARCOVE ya lo recibió.</p><p class="hint">Referencia: <b>${esc(x.referencia||'')}</b></p><div class="actions" style="justify-content:center"><button class="primary" type="button" data-act="pubotro">Registrar otro servicio</button></div></div>`);
+  const vN=Number(x.numero)>0&&/^[0-9a-f]{64}$/.test(x.token||'')?Number(x.numero):0,vUrl=vN?pubUrl(x.token):''; /* N.º y enlace asignados por Supabase al registrar (migración 06) */
+  openModal('Servicio registrado',`<div class="big-ok"><div class="ic" aria-hidden="true">✓</div><h2>¡Servicio guardado correctamente!</h2><p>La oficina de CARCOVE ya lo recibió.</p>${vN?`<p><b>Voucher N.º ${pad4(vN)}</b></p>`:''}<p class="hint">Referencia: <b>${esc(x.referencia||'')}</b></p><div class="actions" style="justify-content:center">${vN?`<button class="primary" type="button" data-act="pubwa" data-n="${vN}" data-url="${esc(vUrl)}">Compartir por WhatsApp</button>`:''}<button class="${vN?'secondary':'primary'}" type="button" data-act="pubotro">Registrar otro servicio</button></div></div>`);
  }catch(e){alert('No se pudo guardar el servicio. Revisa tu conexión a internet e inténtalo de nuevo. Tus datos siguen en el formulario.\n\nDetalle: '+(e.message||e))}
  finally{pubSending=false;b.disabled=false;b.textContent='Registrar servicio'}
 });
-$('modalBody').addEventListener('click',e=>{if(e.target.closest('[data-act="pubotro"]')){closeModal();window.scrollTo(0,0);$('empresa').focus()}});
+$('modalBody').addEventListener('click',e=>{if(e.target.closest('[data-act="pubotro"]')){closeModal();window.scrollTo(0,0);$('empresa').focus()}
+ const w=e.target.closest('[data-act="pubwa"]');if(w&&w.dataset.url){window.open('https://wa.me/?text='+encodeURIComponent('Hola, te comparto el voucher del servicio N.º '+pad4(w.dataset.n)+': '+w.dataset.url),'_blank','noopener')}});
 
 /* ---- Administrador: traer servicios de conductores a «Registros» ---- */
 let pubImportBusy=false,pubImportLast=0;
@@ -1788,13 +1791,20 @@ async function pubImport(opts){opts=opts||{};const st=$('pubTraerEstado'),say=t=
  if(carcoveCloudRole!=='administrador'){if(!opts.silent)say('Solo el rol administrador puede traer los servicios registrados por conductores.');return}
  if(pubImportBusy)return;pubImportBusy=true;pubImportLast=Date.now();say('Buscando servicios nuevos de conductores…');
  try{
-  const r=await carcoveSb.from('carcove_servicios_publicos').select('id,datos,creado_en').eq('estado','pendiente').order('creado_en',{ascending:true}).limit(200);
+  const r=await carcoveSb.from('carcove_servicios_publicos').select('id,datos,creado_en,servicio_numero').eq('estado','pendiente').order('creado_en',{ascending:true}).limit(200);
   if(r.error)throw r.error;const rows=r.data||[],hora=new Date().toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'});
   if(!rows.length){say('No hay servicios nuevos de conductores (revisado a las '+hora+').');return}
   const a=stored(),byPub=new Map(a.filter(x=>x&&x.publicoId).map(x=>[String(x.publicoId),x]));
   let next=Math.max(3900,a.reduce((m,x)=>Math.max(m,Number(x.numero)||0),0),Number(localStorage.getItem(K.vn))||0);
-  const nuevos=[],marcas=[];
-  for(const row of rows){let d=byPub.get(String(row.id));if(!d){d=fromPublic(row,++next);a.push(d);nuevos.push(d)}marcas.push([row.id,Number(d.numero),d])} /* si ya existía (reintento) no se duplica */
+  const nuevos=[],marcas=[],choques=[];
+  rows.forEach(row=>{const sn=Number(row.servicio_numero)||0;if(sn>next)next=sn}); /* N.º ya asignado por Supabase al registrar (migración 06) */
+  for(const row of rows){let d=byPub.get(String(row.id));
+   if(!d){const sn=Number(row.servicio_numero)||0;
+    if(sn&&a.some(x=>Number(x.numero)===sn)){choques.push(sn);continue} /* ese N.º ya está usado aquí: no se sobrescribe ni se duplica */
+    d=fromPublic(row,sn||++next);a.push(d);nuevos.push(d)}
+   marcas.push([row.id,Number(d.numero),d])} /* si ya existía (reintento) no se duplica */
+  if(choques.length)alert('Atención: el/los voucher(s) N.º '+choques.map(pad4).join(', ')+' de conductores tienen un número que ya existe en este dispositivo. No se importaron; revisa esos números antes de continuar.');
+  if(!marcas.length){say('No se importaron servicios de conductores (revisado a las '+hora+').');return}
   if(nuevos.length){if(!saveAll(a))throw new Error('No se pudo guardar en este navegador.');writeKey(K.vn,String(next))}
   /* 1.º queda en carcove_servicios como cualquier voucher del administrador; 2.º se marca como importado en la bandeja. */
   const uid=carcoveSession.user.id,now=new Date().toISOString();
